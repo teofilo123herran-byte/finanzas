@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="es-UY">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Mis Finanzas</title>
+  <meta name="description" content="Gastos, ingresos, presupuesto y resúmenes en pesos y dólares.">
+  <meta name="theme-color" content="#1f6f54">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="img/icono.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="img/icono-192.png">
+  <link rel="stylesheet" href="css/app.css?v=1">
+</head>
+<body>
+  <header class="barra-sup">
+    <div class="mes-nav">
+      <button class="icono-btn" id="mes-ant" aria-label="Mes anterior">‹</button>
+      <h1 id="titulo-mes">Mes</h1>
+      <button class="icono-btn" id="mes-sig" aria-label="Mes siguiente">›</button>
+    </div>
+    <button class="icono-btn" id="btn-ajustes" aria-label="Ajustes y respaldo">⚙︎</button>
+  </header>
+
+  <main id="contenido">
+    <!-- INICIO -->
+    <section id="v-inicio" class="vista" aria-labelledby="t-inicio">
+      <h2 id="t-inicio" class="oculto">Inicio</h2>
+      <div class="tarjeta saldo">
+        <p class="etq">Saldo del mes</p>
+        <p class="grande" id="saldo-mes">$ 0</p>
+        <div class="dos">
+          <div><p class="etq">Ingresos</p><p class="ingreso" id="tot-ing">$ 0</p></div>
+          <div><p class="etq">Gastos</p><p class="gasto" id="tot-gas">$ 0</p></div>
+        </div>
+        <p class="nota" id="nota-conv"></p>
+      </div>
+
+      <div class="tarjeta cotiz">
+        <div>
+          <p class="etq">Dólar (para convertir)</p>
+          <p class="medio" id="cotiz-valor">Sin cargar</p>
+          <p class="nota" id="cotiz-info"></p>
+        </div>
+        <div class="col-btn">
+          <button class="btn chico" id="cotiz-actualizar">Actualizar</button>
+          <button class="btn chico sec" id="cotiz-manual">A mano</button>
+        </div>
+      </div>
+
+      <div id="alertas"></div>
+
+      <div class="tarjeta">
+        <div class="fila-tit"><h3>Últimos movimientos</h3><button class="link" data-ir="movimientos">Ver todos</button></div>
+        <ul class="lista-mov" id="ultimos"></ul>
+      </div>
+    </section>
+
+    <!-- MOVIMIENTOS -->
+    <section id="v-movimientos" class="vista" hidden aria-labelledby="t-mov">
+      <h2 id="t-mov">Movimientos</h2>
+      <div class="filtros">
+        <input type="search" id="f-buscar" placeholder="Buscar por nota o categoría" aria-label="Buscar movimientos">
+        <select id="f-tipo" aria-label="Tipo">
+          <option value="">Todos</option>
+          <option value="gasto">Gastos</option>
+          <option value="ingreso">Ingresos</option>
+        </select>
+      </div>
+      <div id="lista-movs"></div>
+    </section>
+
+    <!-- PRESUPUESTO -->
+    <section id="v-presupuesto" class="vista" hidden aria-labelledby="t-pres">
+      <h2 id="t-pres">Presupuesto mensual</h2>
+      <p class="nota">Poné un tope por categoría, en pesos. Te avisamos al llegar al 80 % y al pasarte. Los gastos en dólares se convierten con la cotización guardada.</p>
+      <div id="lista-pres"></div>
+    </section>
+
+    <!-- RESUMEN -->
+    <section id="v-resumen" class="vista" hidden aria-labelledby="t-res">
+      <h2 id="t-res">Resumen</h2>
+      <div class="tarjeta">
+        <h3 id="t-graf-cat">Gastos del mes por categoría (en pesos)</h3>
+        <div id="graf-cat"></div>
+      </div>
+      <div class="tarjeta">
+        <h3 id="t-graf-meses">Ingresos y gastos, últimos 6 meses (en pesos)</h3>
+        <div class="leyenda" aria-hidden="true">
+          <span><i class="mk s1"></i>Ingresos</span><span><i class="mk s2"></i>Gastos</span>
+        </div>
+        <div id="graf-meses" class="graf-wrap"></div>
+        <details class="tabla-det"><summary>Ver como tabla</summary><div id="tabla-meses"></div></details>
+      </div>
+    </section>
+  </main>
+
+  <button class="fab" id="btn-nuevo" aria-label="Agregar movimiento">+</button>
+
+  <nav class="tabs" aria-label="Secciones">
+    <button data-ir="inicio" class="activa"><span aria-hidden="true">⌂</span>Inicio</button>
+    <button data-ir="movimientos"><span aria-hidden="true">☰</span>Movimientos</button>
+    <button data-ir="presupuesto"><span aria-hidden="true">◎</span>Presupuesto</button>
+    <button data-ir="resumen"><span aria-hidden="true">▥</span>Resumen</button>
+  </nav>
+
+  <!-- Formulario de movimiento -->
+  <dialog id="dlg-mov" aria-labelledby="dlg-mov-tit">
+    <form method="dialog" id="form-mov">
+      <h2 id="dlg-mov-tit">Nuevo movimiento</h2>
+      <div class="segmento" role="radiogroup" aria-label="Tipo">
+        <label><input type="radio" name="tipo" value="gasto" checked><span>Gasto</span></label>
+        <label><input type="radio" name="tipo" value="ingreso"><span>Ingreso</span></label>
+      </div>
+      <div class="fila">
+        <label class="campo crece">Monto
+          <input type="number" name="monto" inputmode="decimal" min="0.01" step="0.01" required>
+        </label>
+        <label class="campo">Moneda
+          <select name="moneda"><option value="UYU">$ (pesos)</option><option value="USD">US$ (dólares)</option></select>
+        </label>
+      </div>
+      <label class="campo">Categoría
+        <select name="categoria" required></select>
+      </label>
+      <label class="campo">Fecha
+        <input type="date" name="fecha" required>
+      </label>
+      <label class="campo">Nota (opcional)
+        <input type="text" name="nota" maxlength="80" placeholder="Ej.: súper del sábado">
+      </label>
+      <div class="acciones">
+        <button type="button" class="btn peligro" id="mov-borrar" hidden>Borrar</button>
+        <span class="crece"></span>
+        <button type="button" class="btn sec" value="cancel" id="mov-cancelar">Cancelar</button>
+        <button type="submit" class="btn" value="ok">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Ajustes -->
+  <dialog id="dlg-aj" aria-labelledby="dlg-aj-tit">
+    <form method="dialog">
+      <h2 id="dlg-aj-tit">Ajustes y respaldo</h2>
+      <p class="nota">Por ahora tus datos se guardan solo en este dispositivo. En la próxima etapa se van a sincronizar con tu cuenta de Google.</p>
+      <label class="campo">Mostrar totales en
+        <select id="aj-moneda"><option value="UYU">Pesos ($)</option><option value="USD">Dólares (US$)</option></select>
+      </label>
+      <div class="acciones col">
+        <button type="button" class="btn sec" id="aj-exportar">Descargar respaldo</button>
+        <label class="btn sec">Cargar respaldo<input type="file" id="aj-importar" accept="application/json" hidden></label>
+        <button type="button" class="btn peligro" id="aj-borrar">Borrar todos los datos</button>
+        <button type="submit" class="btn">Listo</button>
+      </div>
+      <p class="nota">Cotización: <a href="https://dolarapi.com" target="_blank" rel="noopener">DolarApi</a>, cuando está disponible.</p>
+    </form>
+  </dialog>
+
+  <div class="toast" id="aviso" role="status" aria-live="polite"></div>
+
+  <script src="js/app.js?v=1"></script>
+</body>
+</html>
