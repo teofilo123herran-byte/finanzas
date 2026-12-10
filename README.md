@@ -17,6 +17,7 @@ App web de finanzas personales que se instala en el celular y la compu, en pesos
   - El presupuesto y el gráfico por categoría cuentan lo que compraste el día de la compra; el saldo cuenta la plata que salió.
 - **Plan** (pestaña): ingresos fijos, deudas, metas de ahorro, gastos fijos y presupuesto.
   - **Ingresos fijos** (sueldo, beca): día de cobro, aviso "¿Ya cobraste?" y opción de anotarse solos.
+  - **Dividir un gasto**: al anotar un gasto nuevo, marcar "Dividir con otras personas" y escribir los nombres. Cada parte queda en "Me deben".
   - **Deudas**: "Lo que debo" y "Me deben", con pagos parciales, vencimiento opcional con aviso y la opción de que el préstamo entre al saldo.
   - **Metas de ahorro** en pesos o dólares, con fecha opcional: muestra el avance y cuánto apartar por mes para llegar. "Apartar plata" lo descuenta del saldo; "Sacar" lo devuelve.
   - **Gastos fijos** (alquiler, UTE, celular, suscripciones) con día de vencimiento: aviso en Inicio 3 días antes y si venció, y "Anotar pago" con un toque (se puede corregir el monto). Los de monto fijo se pueden anotar solos el día del vencimiento.
@@ -48,7 +49,7 @@ El plan gratis (Spark) alcanza de sobra para uso personal y de amigos: 50.000 le
 
 ## Etapas siguientes
 
-- **Gastos compartidos:** dividir un gasto entre varias personas y que cada parte quede como "Me deben".
+
 
 ## Cómo publicarla (GitHub Pages)
 

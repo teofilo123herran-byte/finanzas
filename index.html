@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="img/icono.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/icono-192.png">
-  <link rel="stylesheet" href="css/app.css?v=5">
+  <link rel="stylesheet" href="css/app.css?v=6">
 </head>
 <body>
   <header class="barra-sup">
@@ -165,6 +165,16 @@
       <label class="campo">Nota (opcional)
         <input type="text" name="nota" maxlength="80" placeholder="Ej.: súper del sábado">
       </label>
+      <div id="bloque-dividir" hidden>
+        <label class="check"><input type="checkbox" name="dividir"> <span>Dividir con otras personas</span></label>
+        <div id="dividir-campos" hidden>
+          <label class="campo">¿Con quiénes? (separá los nombres con comas)
+            <input type="text" name="personas" maxlength="200" placeholder="Ej.: Juan, Sofi, Martín" autocomplete="off">
+          </label>
+          <label class="check"><input type="checkbox" name="meIncluyo" checked> <span>Yo también pago mi parte</span></label>
+          <p class="nota" id="dividir-calc"></p>
+        </div>
+      </div>
       <div class="acciones">
         <button type="button" class="btn peligro" id="mov-borrar" hidden>Borrar</button>
         <span class="crece"></span>
@@ -387,8 +397,8 @@
 
   <div class="toast" id="aviso" role="status" aria-live="polite"></div>
 
-  <script src="js/app.js?v=5"></script>
-  <script src="js/firebase-config.js?v=5"></script>
-  <script type="module" src="js/nube.js?v=5"></script>
+  <script src="js/app.js?v=6"></script>
+  <script src="js/firebase-config.js?v=6"></script>
+  <script type="module" src="js/nube.js?v=6"></script>
 </body>
 </html>

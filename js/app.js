@@ -185,7 +185,7 @@
     return '<li><button class="mov" data-id="' + esc(m.id) + '">' +
       '<span class="ico" aria-hidden="true">' + (ICONO[m.categoria] || '•') + '</span>' +
       '<span class="txt"><span class="cat">' + esc(m.categoria) + '</span>' +
-      '<span class="det">' + esc(fecha) + medioTxt(m) + (m.nota ? ' · ' + esc(m.nota) : '') + '</span></span>' +
+      '<span class="det">' + esc(fecha) + medioTxt(m) + (m.dividido ? ' · 👥 dividido con ' + m.dividido : '') + (m.nota ? ' · ' + esc(m.nota) : '') + '</span></span>' +
       '<span class="monto ' + m.tipo + '">' + (signo < 0 ? '−' : '+') + dinero(m.monto, m.moneda).replace('−', '') + '</span>' +
       '</button></li>';
   }
@@ -808,6 +808,7 @@
       llenarMedios(plantilla.medio || '');
     }
     form.cuotas.value = m && m.cuotas ? m.cuotas : 1;
+    form.dividir.checked = false; form.personas.value = ''; form.meIncluyo.checked = true;
     ajustarMedio();
     $('#mov-borrar').hidden = !m;
     dlg.showModal();
@@ -827,15 +828,38 @@
     $('#campo-cuotas').hidden = !(gasto && t && t.tipo === 'credito');
     $('#nota-medio').textContent = gasto && t && t.tipo === 'credito'
       ? 'Va al resumen de ' + t.nombre + '. Se descuenta del saldo cuando lo pagás.' : '';
+    ajustarDividir();
   }
+  /* ---------- Dividir un gasto ---------- */
+  const nombresDividir = () => form.personas.value.split(/[,;\n]+| y /).map((x) => x.trim()).filter(Boolean)
+    .filter((x, i, a) => a.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i).slice(0, 20);
+  function partesDividir(total) {
+    const ns = nombresDividir(), partes = ns.length + (form.meIncluyo.checked ? 1 : 0);
+    if (!ns.length || !(total > 0)) return null;
+    const cada = Math.floor(total / partes * 100) / 100;
+    return { ns, cada, total: redondo(cada * ns.length) };
+  }
+  function ajustarDividir() {
+    const nuevoGasto = form.tipo.value === 'gasto' && !editando && !plantilla;
+    $('#bloque-dividir').hidden = !nuevoGasto;
+    $('#dividir-campos').hidden = !(nuevoGasto && form.dividir.checked);
+    const r = partesDividir(parseFloat(String(form.monto.value).replace(',', '.')));
+    $('#dividir-calc').textContent = !r ? 'Cada persona va a quedar en "Me deben".'
+      : 'Cada uno pone ' + dinero(r.cada, form.moneda.value) + '. Te deben ' + dinero(r.total, form.moneda.value) +
+        ' en total (' + r.ns.join(', ') + '). Queda anotado en Plan → Deudas → Me deben.';
+  }
+  form.addEventListener('input', (e) => { if (['monto', 'personas'].includes(e.target.name)) ajustarDividir(); });
   form.addEventListener('change', (e) => {
     if (e.target.name === 'tipo') llenarCategorias(e.target.value);
     if (e.target.name === 'tipo' || e.target.name === 'medio') ajustarMedio();
+    if (['dividir', 'meIncluyo', 'moneda'].includes(e.target.name)) ajustarDividir();
   });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const monto = parseFloat(String(form.monto.value).replace(',', '.'));
     if (!(monto > 0)) { form.monto.focus(); return; }
+    const div = !editando && !plantilla && form.tipo.value === 'gasto' && form.dividir.checked ? partesDividir(monto) : null;
+    if (!editando && !plantilla && form.tipo.value === 'gasto' && form.dividir.checked && !div) { form.personas.focus(); aviso('Escribí con quiénes lo dividiste'); return; }
     const mov = {
       id: editando ? editando.id : (plantilla ? plantilla.id : uid()), creado: editando ? editando.creado : Date.now(),
       tipo: form.tipo.value, monto: Math.round(monto * 100) / 100, moneda: form.moneda.value,
@@ -854,17 +878,31 @@
     if (editando) datos.movimientos = datos.movimientos.map((x) => x.id === mov.id ? mov : x);
     else datos.movimientos.push(mov);
     mov.editado = Date.now();
+    if (div) {
+      mov.dividido = div.ns.length;
+      const que = mov.nota || mov.categoria;
+      div.ns.forEach((n) => {
+        const d = { id: uid(), tipo: 'meDeben', persona: n, monto: div.cada, moneda: mov.moneda, nota: que + ' (dividido)',
+          fecha: mov.fecha, mueve: false, pagos: [], mov: mov.id };
+        if (mov.moneda === 'USD') d.cot = mov.cot;
+        deudas().push(d);
+      });
+      nube('perfil');
+    }
     guardar(); nube('mov', mov); dlg.close();
     const [y, m] = mov.fecha.split('-').map(Number); anio = y; mes = m - 1;
-    aviso(editando ? 'Movimiento actualizado' : 'Movimiento guardado');
+    aviso(editando ? 'Movimiento actualizado' : div ? 'Gasto dividido: te deben ' + dinero(div.total, mov.moneda) : 'Movimiento guardado');
     if (mov.moneda === 'USD' && !cot()) aviso('Guardado. Cargá la cotización para sumar los dólares.');
     render();
   });
   $('#mov-cancelar').addEventListener('click', () => dlg.close());
   $('#mov-borrar').addEventListener('click', () => {
-    if (!editando || !confirm('¿Borrar este movimiento?')) return;
-    datos.movimientos = datos.movimientos.filter((x) => x.id !== editando.id);
+    if (!editando) return;
     const id = editando.id;
+    const ligadas = deudas().filter((d) => d.mov === id && !(d.pagos || []).length);
+    if (!confirm(ligadas.length ? '¿Borrar este gasto? También se borra lo que te deben por él (' + ligadas.map((d) => d.persona).join(', ') + ').' : '¿Borrar este movimiento?')) return;
+    datos.movimientos = datos.movimientos.filter((x) => x.id !== editando.id);
+    if (ligadas.length) { datos.deudas = deudas().filter((d) => !ligadas.includes(d)); nube('perfil'); }
     // Si era un gasto fijo anotado, no se vuelve a anotar solo ese mes.
     const fj = editando.fijo && fijos().find((f) => f.id === editando.fijo);
     if (fj) { fj.omitidos = (fj.omitidos || []).concat(editando.fecha.slice(0, 7)); nube('perfil'); }
