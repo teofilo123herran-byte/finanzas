@@ -19,7 +19,7 @@
 
   /* ---------- Datos ---------- */
   function vacio() {
-    return { version: 1, movimientos: [], presupuestos: {}, cotizacion: null, ajustes: { monedaVista: 'UYU' }, tarjetas: [], pagos: [] };
+    return { version: 1, movimientos: [], presupuestos: {}, cotizacion: null, ajustes: { monedaVista: 'UYU' }, tarjetas: [], pagos: [], metas: [], fijos: [] };
   }
   function cargar() {
     try {
@@ -135,9 +135,12 @@
       porCat[m.categoria] = (porCat[m.categoria] || 0) + p; consumo += p;
       if (esCredito(m)) credito += p; else gas += p;
     }
+    let ahorro = 0;
     if (k) pagos().filter((x) => x.fecha.slice(0, 7) === k).forEach((x) => { pagado += pagoEnPesos(x); });
+    if (k) metas().forEach((mt) => (mt.aportes || []).filter((a) => a.fecha.slice(0, 7) === k)
+      .forEach((a) => { ahorro += mt.moneda === 'USD' ? a.monto * (a.cot || cot() || 0) : a.monto; }));
     gas += pagado;
-    return { ing, gas, sinConv, porCat, credito, pagado, consumo };
+    return { ing, gas, sinConv, porCat, credito, pagado, consumo, ahorro };
   }
 
   /* ---------- Render ---------- */
@@ -152,7 +155,7 @@
     renderCotizacion();
     if (vista === 'inicio') renderInicio();
     if (vista === 'movimientos') renderMovimientos();
-    if (vista === 'presupuesto') renderPresupuesto();
+    if (vista === 'presupuesto') { renderPresupuesto(); renderFijos(); renderMetas(); }
     if (vista === 'resumen') renderResumen();
     if (vista === 'tarjetas') renderTarjetas();
   }
@@ -189,7 +192,7 @@
     const lista = movsDelMes();
     const t = totales(lista, clave(anio, mes));
     const mv = monVista();
-    $('#saldo-mes').textContent = dinero(enVista(t.ing - t.gas), mv);
+    $('#saldo-mes').textContent = dinero(enVista(t.ing - t.gas - t.ahorro), mv);
     $('#tot-ing').textContent = dinero(enVista(t.ing), mv);
     $('#tot-gas').textContent = dinero(enVista(t.gas), mv);
     const notas = [];
@@ -197,6 +200,8 @@
     else if (lista.some((m) => m.moneda === 'USD')) notas.push('Incluye dólares convertidos con la cotización guardada.');
     if (t.credito) notas.push('Compraste ' + dinero(t.credito, 'UYU') + ' con tarjeta de crédito: se descuenta cuando pagás el resumen.');
     if (t.pagado) notas.push('Los gastos incluyen ' + dinero(t.pagado, 'UYU') + ' de pagos de tarjeta.');
+    if (t.ahorro > 0) notas.push('Apartaste ' + dinero(t.ahorro, 'UYU') + ' para tus metas (ya descontado del saldo).');
+    else if (t.ahorro < 0) notas.push('Retiraste ' + dinero(-t.ahorro, 'UYU') + ' de tus metas (sumado al saldo).');
     $('#nota-conv').textContent = notas.join(' ');
 
     // Alertas de presupuesto
@@ -214,6 +219,15 @@
         const monto = [r.faltaUYU ? dinero(r.faltaUYU, 'UYU') : '', r.faltaUSD ? dinero(r.faltaUSD, 'USD') : ''].filter(Boolean).join(' y ');
         if (dias < 0) al.push('<div class="alerta critico" role="alert"><span aria-hidden="true">💳</span><span>Venció el resumen de <b>' + esc(tj.nombre) + '</b> el ' + fechaCorta(r.vence) + ': faltan ' + monto + '. <button class="link" data-ir="tarjetas">Ver</button></span></div>');
         else if (dias <= 5) al.push('<div class="alerta aviso"><span aria-hidden="true">💳</span><span>El resumen de <b>' + esc(tj.nombre) + '</b> vence ' + (dias === 0 ? 'hoy' : dias === 1 ? 'mañana' : 'el ' + fechaCorta(r.vence)) + ': ' + monto + '. <button class="link" data-ir="tarjetas">Ver</button></span></div>');
+      }
+    }
+    if (clave(anio, mes) === hoyISO().slice(0, 7)) {
+      for (const f of fijosPendientes()) {
+        const dias = diasHasta(f.vence);
+        const txt = '<b>' + esc(f.nombre) + '</b> (' + dinero(f.monto, f.moneda) + ')';
+        const btn = ' <button class="link" data-pagar-fijo="' + esc(f.id) + '">Anotar pago</button>';
+        if (dias < 0) al.push('<div class="alerta critico" role="alert"><span aria-hidden="true">📅</span><span>Venció ' + txt + ' el ' + fechaCorta(f.vence).replace(/\.$/, '') + '.' + btn + '</span></div>');
+        else if (dias <= 3) al.push('<div class="alerta aviso"><span aria-hidden="true">📅</span><span>' + txt + ' vence ' + (dias === 0 ? 'hoy' : dias === 1 ? 'mañana' : 'el ' + fechaCorta(f.vence).replace(/\.$/, '')) + '.' + btn + '</span></div>');
       }
     }
     $('#alertas').innerHTML = al.join('');
@@ -460,14 +474,198 @@
     if (ed) abrirTarjeta(tarjeta(ed.dataset.editarTarj));
   });
 
+  /* ---------- Gastos fijos ---------- */
+  const fijos = () => datos.fijos || (datos.fijos = []);
+  const metas = () => datos.metas || (datos.metas = []);
+  const idFijo = (f, k) => 'fijo-' + f.id + '-' + k;
+  const anotadoEn = (f, k) => datos.movimientos.some((m) => m.fijo === f.id && m.fecha.slice(0, 7) === k);
+  /** Fijos del mes actual que todavía no se anotaron (con su fecha de vencimiento). */
+  function fijosPendientes() {
+    const k = hoyISO().slice(0, 7);
+    return fijos().filter((f) => f.activo !== false && f.desde <= k && !anotadoEn(f, k) && !(f.omitidos || []).includes(k))
+      .map((f) => Object.assign({}, f, { vence: diaEn(k, f.dia) })).sort((a, b) => a.vence.localeCompare(b.vence));
+  }
+  /** Los fijos con "anotar solo" se cargan el día del vencimiento (y se ponen al día si la app no se abrió). */
+  function anotarFijosAutomaticos() {
+    const hoyK = hoyISO().slice(0, 7); let n = 0;
+    for (const f of fijos()) {
+      if (f.activo === false || !f.auto) continue;
+      for (let i = 11; i >= 0; i--) {
+        const k = sumarMeses(hoyK, -i);
+        if (k < f.desde || anotadoEn(f, k) || (f.omitidos || []).includes(k)) continue;
+        const fecha = diaEn(k, f.dia);
+        if (fecha > hoyISO()) continue;
+        const mov = { id: idFijo(f, k), creado: Date.now(), editado: Date.now(), tipo: 'gasto', monto: f.monto, moneda: f.moneda,
+          categoria: f.categoria, fecha, nota: f.nombre, fijo: f.id };
+        if (f.medio && tarjeta(f.medio)) mov.medio = f.medio;
+        if (mov.moneda === 'USD') mov.cot = cot() || null;
+        datos.movimientos.push(mov); nube('mov', mov); n++;
+      }
+    }
+    if (n) { guardar(); aviso('Se anotaron ' + n + ' gasto(s) fijo(s).'); }
+  }
+  function renderFijos() {
+    const k = hoyISO().slice(0, 7);
+    const lista = fijos();
+    if (!lista.length) { $('#lista-fijos').innerHTML = '<p class="vacio">Sin gastos fijos. Cargá el alquiler, UTE, el celular, las suscripciones…</p>'; return; }
+    const total = lista.filter((f) => f.activo !== false).reduce((a, f) => a + (f.moneda === 'USD' ? f.monto * (cot() || 0) : f.monto), 0);
+    $('#lista-fijos').innerHTML = '<p class="nota">Total por mes: <b>' + dinero(total, 'UYU') + '</b></p><ul class="lista-mov">' +
+      lista.slice().sort((a, b) => a.dia - b.dia).map((f) => {
+        const pagado = anotadoEn(f, k), omit = (f.omitidos || []).includes(k);
+        const est = f.activo === false ? '<span class="chip">Pausado</span>' : pagado ? '<span class="chip ok">Pagado</span>'
+          : omit ? '<span class="chip">Salteado</span>' : diasHasta(diaEn(k, f.dia)) < 0 ? '<span class="chip mal">Vencido</span>' : '<span class="chip alto">Pendiente</span>';
+        return '<li><div class="fijo"><button class="mov" data-editar-fijo="' + esc(f.id) + '"><span class="ico" aria-hidden="true">' + (ICONO[f.categoria] || '•') + '</span>' +
+          '<span class="txt"><span class="cat">' + esc(f.nombre) + '</span><span class="det">Vence el ' + f.dia + ' de cada mes' + (f.auto ? ' · se anota solo' : '') +
+          (f.medio && tarjeta(f.medio) ? ' · 💳 ' + esc(tarjeta(f.medio).nombre) : '') + '</span></span>' +
+          '<span class="monto gasto">' + dinero(f.monto, f.moneda) + '</span></button>' +
+          '<div class="fijo-pie">' + est + (f.activo !== false && !pagado ? ' <button class="link" data-pagar-fijo="' + esc(f.id) + '">Anotar pago</button>' : '') + '</div></div></li>';
+      }).join('') + '</ul>';
+  }
+  function pagarFijo(id) {
+    const f = fijos().find((x) => x.id === id); if (!f) return;
+    const k = hoyISO().slice(0, 7);
+    abrirForm(null, { id: idFijo(f, k), fijo: f.id, monto: f.monto, moneda: f.moneda, categoria: f.categoria, nota: f.nombre,
+      medio: f.medio || '', fecha: hoyISO() });
+  }
+  const dlgFijo = $('#dlg-fijo'), formFijo = $('#form-fijo');
+  let editFijo = null;
+  function abrirFijo(f) {
+    editFijo = f || null;
+    $('#dlg-fijo-tit').textContent = f ? 'Editar gasto fijo' : 'Nuevo gasto fijo';
+    formFijo.nombre.value = f ? f.nombre : '';
+    formFijo.monto.value = f ? f.monto : '';
+    formFijo.moneda.value = f ? f.moneda : 'UYU';
+    formFijo.categoria.innerHTML = CATEGORIAS.gasto.map(([c]) => '<option' + (f && f.categoria === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
+    if (!f) formFijo.categoria.value = 'Servicios (UTE, OSE, internet)';
+    formFijo.dia.value = f ? f.dia : 10;
+    formFijo.medio.innerHTML = ['<option value="">Efectivo o cuenta</option>'].concat(tarjetas().map((t) => '<option value="' + esc(t.id) + '">💳 ' + esc(t.nombre) + '</option>')).join('');
+    formFijo.medio.value = f && f.medio && tarjeta(f.medio) ? f.medio : '';
+    formFijo.auto.checked = f ? !!f.auto : false;
+    formFijo.activo.checked = f ? f.activo !== false : true;
+    $('#fijo-borrar').hidden = !f;
+    dlgFijo.showModal();
+  }
+  formFijo.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const monto = parseFloat(String(formFijo.monto.value).replace(',', '.'));
+    if (!formFijo.nombre.value.trim()) { formFijo.nombre.focus(); return; }
+    if (!(monto > 0)) { formFijo.monto.focus(); return; }
+    const f = { id: editFijo ? editFijo.id : uid(), nombre: formFijo.nombre.value.trim(), monto: redondo(monto), moneda: formFijo.moneda.value,
+      categoria: formFijo.categoria.value, dia: Math.max(1, Math.min(31, parseInt(formFijo.dia.value, 10) || 1)),
+      auto: formFijo.auto.checked, activo: formFijo.activo.checked, desde: editFijo ? editFijo.desde : hoyISO().slice(0, 7),
+      omitidos: editFijo ? (editFijo.omitidos || []) : [] };
+    if (formFijo.medio.value) f.medio = formFijo.medio.value;
+    if (editFijo) datos.fijos = fijos().map((x) => x.id === f.id ? f : x); else fijos().push(f);
+    guardar(); nube('perfil'); dlgFijo.close(); aviso(editFijo ? 'Gasto fijo actualizado' : 'Gasto fijo agregado');
+    anotarFijosAutomaticos(); render();
+  });
+  $('#fijo-cancelar').addEventListener('click', () => dlgFijo.close());
+  $('#fijo-borrar').addEventListener('click', () => {
+    if (!editFijo || !confirm('¿Borrar el gasto fijo ' + editFijo.nombre + '? Los pagos ya anotados quedan.')) return;
+    datos.fijos = fijos().filter((x) => x.id !== editFijo.id);
+    guardar(); nube('perfil'); dlgFijo.close(); aviso('Gasto fijo borrado'); render();
+  });
+  $('#fijo-nuevo').addEventListener('click', () => abrirFijo());
+
+  /* ---------- Metas de ahorro ---------- */
+  const ahorrado = (mt) => redondo((mt.aportes || []).reduce((a, x) => a + x.monto, 0));
+  function renderMetas() {
+    const lista = metas();
+    if (!lista.length) { $('#lista-metas').innerHTML = '<p class="vacio">Sin metas. Por ejemplo: un viaje, una compu, un fondo para imprevistos.</p>'; return; }
+    $('#lista-metas').innerHTML = lista.map((mt) => {
+      const a = ahorrado(mt), p = Math.max(0, Math.min(1, a / mt.objetivo)), falta = Math.max(0, redondo(mt.objetivo - a));
+      let plan = '';
+      if (falta === 0) plan = '¡Llegaste a la meta! 🎉';
+      else if (mt.fecha) {
+        const [y, m] = mt.fecha.split('-').map(Number), h = new Date();
+        const meses = (y - h.getFullYear()) * 12 + (m - 1 - h.getMonth()) + 1;
+        plan = meses > 0 ? 'Para llegar al ' + fechaCorta(mt.fecha) + ' apartá unos <b>' + dinero(Math.ceil(falta / meses), mt.moneda) + ' por mes</b>.'
+          : 'La fecha ya pasó: faltan ' + dinero(falta, mt.moneda) + '.';
+      } else plan = 'Faltan ' + dinero(falta, mt.moneda) + '.';
+      return '<div class="meta"><div class="fila-tit"><h4>' + esc(mt.nombre) + '</h4><button class="link" data-editar-meta="' + esc(mt.id) + '">Editar</button></div>' +
+        '<p class="monto-res">' + dinero(a, mt.moneda) + ' <small>de ' + dinero(mt.objetivo, mt.moneda) + '</small></p>' +
+        '<div class="barra" role="progressbar" aria-label="Avance de ' + esc(mt.nombre) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(p * 100) + '"><i class="' + (p >= 1 ? 'listo' : '') + '" style="width:' + (p * 100) + '%"></i></div>' +
+        '<p class="nota">' + Math.round(p * 100) + ' % · ' + plan + '</p>' +
+        '<div class="acciones"><button class="btn chico" data-aportar="' + esc(mt.id) + '">Apartar plata</button>' +
+        (a > 0 ? '<button class="btn chico sec" data-retirar="' + esc(mt.id) + '">Sacar</button>' : '') + '</div></div>';
+    }).join('');
+  }
+  const dlgMeta = $('#dlg-meta'), formMeta = $('#form-meta');
+  let editMeta = null;
+  function abrirMeta(mt) {
+    editMeta = mt || null;
+    $('#dlg-meta-tit').textContent = mt ? 'Editar meta' : 'Nueva meta de ahorro';
+    formMeta.nombre.value = mt ? mt.nombre : '';
+    formMeta.objetivo.value = mt ? mt.objetivo : '';
+    formMeta.moneda.value = mt ? mt.moneda : 'UYU';
+    formMeta.moneda.disabled = !!(mt && (mt.aportes || []).length);
+    formMeta.fecha.value = mt && mt.fecha ? mt.fecha : '';
+    $('#meta-borrar').hidden = !mt;
+    dlgMeta.showModal();
+  }
+  formMeta.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const obj = parseFloat(String(formMeta.objetivo.value).replace(',', '.'));
+    if (!formMeta.nombre.value.trim()) { formMeta.nombre.focus(); return; }
+    if (!(obj > 0)) { formMeta.objetivo.focus(); return; }
+    const mt = { id: editMeta ? editMeta.id : uid(), nombre: formMeta.nombre.value.trim(), objetivo: redondo(obj),
+      moneda: editMeta && (editMeta.aportes || []).length ? editMeta.moneda : formMeta.moneda.value, aportes: editMeta ? (editMeta.aportes || []) : [] };
+    if (formMeta.fecha.value) mt.fecha = formMeta.fecha.value;
+    if (editMeta) datos.metas = metas().map((x) => x.id === mt.id ? mt : x); else metas().push(mt);
+    guardar(); nube('perfil'); dlgMeta.close(); aviso(editMeta ? 'Meta actualizada' : 'Meta creada'); render();
+  });
+  $('#meta-cancelar').addEventListener('click', () => dlgMeta.close());
+  $('#meta-borrar').addEventListener('click', () => {
+    if (!editMeta) return;
+    const a = ahorrado(editMeta);
+    if (!confirm('¿Borrar la meta ' + editMeta.nombre + '?' + (a > 0 ? ' Lo apartado (' + dinero(a, editMeta.moneda) + ') deja de contarse como ahorro en los meses en que lo apartaste.' : ''))) return;
+    datos.metas = metas().filter((x) => x.id !== editMeta.id);
+    guardar(); nube('perfil'); dlgMeta.close(); aviso('Meta borrada'); render();
+  });
+  $('#meta-nueva').addEventListener('click', () => abrirMeta());
+  const dlgAporte = $('#dlg-aporte'), formAporte = $('#form-aporte');
+  let aportando = null;
+  function abrirAporte(mt, signo) {
+    aportando = { mt, signo };
+    $('#dlg-aporte-tit').textContent = (signo > 0 ? 'Apartar plata para ' : 'Sacar plata de ') + mt.nombre;
+    $('#aporte-moneda').textContent = mt.moneda === 'USD' ? 'US$' : '$';
+    formAporte.monto.value = ''; formAporte.fecha.value = hoyISO();
+    $('#aporte-info').textContent = signo > 0 ? 'Se descuenta del saldo del mes, como plata que guardaste.' : 'Tenés ' + dinero(ahorrado(mt), mt.moneda) + ' apartados. Lo que saques vuelve al saldo.';
+    dlgAporte.showModal(); setTimeout(() => formAporte.monto.focus(), 50);
+  }
+  formAporte.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const { mt, signo } = aportando;
+    let v = redondo(parseFloat(String(formAporte.monto.value).replace(',', '.')) || 0);
+    if (!(v > 0)) { formAporte.monto.focus(); return; }
+    if (signo < 0) v = Math.min(v, ahorrado(mt));
+    const ap = { id: uid(), fecha: formAporte.fecha.value || hoyISO(), monto: signo * v };
+    if (mt.moneda === 'USD') ap.cot = cot() || null;
+    mt.aportes = (mt.aportes || []).concat(ap);
+    guardar(); nube('perfil'); dlgAporte.close(); aviso(signo > 0 ? 'Plata apartada' : 'Plata retirada'); render();
+  });
+  $('#aporte-cancelar').addEventListener('click', () => dlgAporte.close());
+  document.addEventListener('click', (e) => {
+    const t = (sel) => e.target.closest(sel);
+    let b;
+    if ((b = t('[data-pagar-fijo]'))) pagarFijo(b.dataset.pagarFijo);
+    else if ((b = t('[data-editar-fijo]'))) abrirFijo(fijos().find((x) => x.id === b.dataset.editarFijo));
+    else if ((b = t('[data-editar-meta]'))) abrirMeta(metas().find((x) => x.id === b.dataset.editarMeta));
+    else if ((b = t('[data-aportar]'))) abrirAporte(metas().find((x) => x.id === b.dataset.aportar), 1);
+    else if ((b = t('[data-retirar]'))) abrirAporte(metas().find((x) => x.id === b.dataset.retirar), -1);
+  });
+
   /* ---------- Formulario ---------- */
   const dlg = $('#dlg-mov'), form = $('#form-mov');
   let editando = null;
   function llenarCategorias(tipo, sel) {
     form.categoria.innerHTML = CATEGORIAS[tipo].map(([c, i]) => '<option' + (c === sel ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
   }
-  function abrirForm(m) {
+  let plantilla = null;
+  function abrirForm(m, pl) {
     editando = m || null;
+    plantilla = !m && pl ? pl : null;
+    if (plantilla) m = null;
     $('#dlg-mov-tit').textContent = m ? 'Editar movimiento' : 'Nuevo movimiento';
     const tipo = m ? m.tipo : 'gasto';
     form.tipo.value = tipo;
@@ -478,11 +676,18 @@
     form.fecha.value = m ? m.fecha : enMes;
     form.nota.value = m ? (m.nota || '') : '';
     llenarMedios(m ? (m.medio || '') : (datos.ultimoMedio || ''));
+    if (plantilla) {
+      $('#dlg-mov-tit').textContent = 'Pagar ' + plantilla.nota;
+      form.tipo.value = 'gasto'; llenarCategorias('gasto', plantilla.categoria);
+      form.monto.value = plantilla.monto; form.moneda.value = plantilla.moneda;
+      form.fecha.value = plantilla.fecha; form.nota.value = plantilla.nota;
+      llenarMedios(plantilla.medio || '');
+    }
     form.cuotas.value = m && m.cuotas ? m.cuotas : 1;
     ajustarMedio();
     $('#mov-borrar').hidden = !m;
     dlg.showModal();
-    setTimeout(() => form.monto.focus(), 50);
+    setTimeout(() => { const a = document.activeElement; if (!a || a === dlg || !dlg.contains(a)) form.monto.focus(); }, 50);
   }
   function llenarMedios(sel) {
     const ops = ['<option value="">Efectivo o cuenta</option>'].concat(tarjetas().map((t) =>
@@ -508,10 +713,12 @@
     const monto = parseFloat(String(form.monto.value).replace(',', '.'));
     if (!(monto > 0)) { form.monto.focus(); return; }
     const mov = {
-      id: editando ? editando.id : uid(), creado: editando ? editando.creado : Date.now(),
+      id: editando ? editando.id : (plantilla ? plantilla.id : uid()), creado: editando ? editando.creado : Date.now(),
       tipo: form.tipo.value, monto: Math.round(monto * 100) / 100, moneda: form.moneda.value,
       categoria: form.categoria.value, fecha: form.fecha.value || hoyISO(), nota: form.nota.value.trim()
     };
+    const fijoId = editando ? editando.fijo : (plantilla && plantilla.fijo);
+    if (fijoId) mov.fijo = fijoId;
     if (mov.tipo === 'gasto' && tarjeta(form.medio.value)) {
       mov.medio = form.medio.value;
       const t = tarjeta(mov.medio);
@@ -534,6 +741,9 @@
     if (!editando || !confirm('¿Borrar este movimiento?')) return;
     datos.movimientos = datos.movimientos.filter((x) => x.id !== editando.id);
     const id = editando.id;
+    // Si era un gasto fijo anotado, no se vuelve a anotar solo ese mes.
+    const fj = editando.fijo && fijos().find((f) => f.id === editando.fijo);
+    if (fj) { fj.omitidos = (fj.omitidos || []).concat(editando.fecha.slice(0, 7)); nube('perfil'); }
     guardar(); nube('borrar', id); dlg.close(); aviso('Movimiento borrado'); render();
   });
   document.addEventListener('click', (e) => {
@@ -622,6 +832,7 @@
     desdeNube(parcial) {
       datos = Object.assign(datos, parcial);
       guardar();
+      if (parcial.movimientos && fijos().length) anotarFijosAutomaticos();
       if (!(dlg.open && editando)) render();
     },
     /** Al salir de la cuenta: se limpia el dispositivo. */
@@ -630,6 +841,7 @@
   };
 
   /* ---------- Arranque ---------- */
+  anotarFijosAutomaticos();
   render();
   const vieja = !datos.cotizacion || datos.cotizacion.fuente !== 'manual' && Date.now() - datos.cotizacion.fecha > 3 * 3600e3;
   if (vieja) actualizarCotizacion(true);

@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="img/icono.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/icono-192.png">
-  <link rel="stylesheet" href="css/app.css?v=3">
+  <link rel="stylesheet" href="css/app.css?v=4">
 </head>
 <body>
   <header class="barra-sup">
@@ -76,7 +76,16 @@
 
     <!-- PRESUPUESTO -->
     <section id="v-presupuesto" class="vista" hidden aria-labelledby="t-pres">
-      <h2 id="t-pres">Presupuesto mensual</h2>
+      <h2 id="t-pres" class="oculto">Plan</h2>
+      <div class="tarjeta">
+        <div class="fila-tit"><h3>Metas de ahorro</h3><button class="btn chico" id="meta-nueva">+ Nueva meta</button></div>
+        <div id="lista-metas"></div>
+      </div>
+      <div class="tarjeta">
+        <div class="fila-tit"><h3>Gastos fijos</h3><button class="btn chico" id="fijo-nuevo">+ Agregar</button></div>
+        <div id="lista-fijos"></div>
+      </div>
+      <h3 class="sub">Presupuesto mensual</h3>
       <p class="nota">Poné un tope por categoría, en pesos. Te avisamos al llegar al 80 % y al pasarte. Los gastos en dólares se convierten con la cotización guardada.</p>
       <div id="lista-pres"></div>
     </section>
@@ -109,7 +118,7 @@
   <nav class="tabs" aria-label="Secciones">
     <button data-ir="inicio" class="activa"><span aria-hidden="true">⌂</span>Inicio</button>
     <button data-ir="movimientos"><span aria-hidden="true">☰</span>Movimientos</button>
-    <button data-ir="presupuesto"><span aria-hidden="true">◎</span>Presupuesto</button>
+    <button data-ir="presupuesto"><span aria-hidden="true">◎</span>Plan</button>
     <button data-ir="tarjetas"><span aria-hidden="true">▭</span>Tarjetas</button>
     <button data-ir="resumen"><span aria-hidden="true">▥</span>Resumen</button>
   </nav>
@@ -222,6 +231,88 @@
     </form>
   </dialog>
 
+  <!-- Gasto fijo -->
+  <dialog id="dlg-fijo" aria-labelledby="dlg-fijo-tit">
+    <form method="dialog" id="form-fijo">
+      <h2 id="dlg-fijo-tit">Nuevo gasto fijo</h2>
+      <label class="campo">Nombre
+        <input type="text" name="nombre" maxlength="40" required placeholder="Ej.: Alquiler, UTE, Netflix">
+      </label>
+      <div class="fila">
+        <label class="campo crece">Monto
+          <input type="number" name="monto" inputmode="decimal" min="0.01" step="0.01" required>
+        </label>
+        <label class="campo">Moneda
+          <select name="moneda"><option value="UYU">$ (pesos)</option><option value="USD">US$ (dólares)</option></select>
+        </label>
+      </div>
+      <div class="fila">
+        <label class="campo crece">Categoría <select name="categoria"></select></label>
+        <label class="campo dia">Vence el día
+          <input type="number" name="dia" inputmode="numeric" min="1" max="31" value="10">
+        </label>
+      </div>
+      <label class="campo">Se paga con <select name="medio"></select></label>
+      <label class="check"><input type="checkbox" name="auto"> Anotarlo solo el día del vencimiento <small>(para montos que no cambian, como el alquiler o una suscripción)</small></label>
+      <label class="check"><input type="checkbox" name="activo" checked> Activo <small>(sacalo para pausarlo sin borrarlo)</small></label>
+      <p class="nota">Si no se anota solo, te avisamos 3 días antes y lo anotás con un toque, corrigiendo el monto si cambió (por ejemplo UTE).</p>
+      <div class="acciones">
+        <button type="button" class="btn peligro" id="fijo-borrar" hidden>Borrar</button>
+        <span class="crece"></span>
+        <button type="button" class="btn sec" id="fijo-cancelar">Cancelar</button>
+        <button type="submit" class="btn">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Meta -->
+  <dialog id="dlg-meta" aria-labelledby="dlg-meta-tit">
+    <form method="dialog" id="form-meta">
+      <h2 id="dlg-meta-tit">Nueva meta de ahorro</h2>
+      <label class="campo">¿Para qué?
+        <input type="text" name="nombre" maxlength="40" required placeholder="Ej.: Viaje a Brasil, Compu nueva">
+      </label>
+      <div class="fila">
+        <label class="campo crece">Cuánto necesitás
+          <input type="number" name="objetivo" inputmode="decimal" min="1" step="0.01" required>
+        </label>
+        <label class="campo">Moneda
+          <select name="moneda"><option value="UYU">$ (pesos)</option><option value="USD">US$ (dólares)</option></select>
+        </label>
+      </div>
+      <label class="campo">Para cuándo (opcional)
+        <input type="date" name="fecha">
+      </label>
+      <div class="acciones">
+        <button type="button" class="btn peligro" id="meta-borrar" hidden>Borrar</button>
+        <span class="crece"></span>
+        <button type="button" class="btn sec" id="meta-cancelar">Cancelar</button>
+        <button type="submit" class="btn">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Aporte a meta -->
+  <dialog id="dlg-aporte" aria-labelledby="dlg-aporte-tit">
+    <form method="dialog" id="form-aporte">
+      <h2 id="dlg-aporte-tit">Apartar plata</h2>
+      <p class="nota" id="aporte-info"></p>
+      <div class="fila">
+        <label class="campo crece">Monto (<span id="aporte-moneda">$</span>)
+          <input type="number" name="monto" inputmode="decimal" min="0.01" step="0.01" required>
+        </label>
+        <label class="campo crece">Fecha
+          <input type="date" name="fecha" required>
+        </label>
+      </div>
+      <div class="acciones">
+        <span class="crece"></span>
+        <button type="button" class="btn sec" id="aporte-cancelar">Cancelar</button>
+        <button type="submit" class="btn">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
   <!-- Ajustes -->
   <dialog id="dlg-aj" aria-labelledby="dlg-aj-tit">
     <form method="dialog">
@@ -247,8 +338,8 @@
 
   <div class="toast" id="aviso" role="status" aria-live="polite"></div>
 
-  <script src="js/app.js?v=3"></script>
-  <script src="js/firebase-config.js?v=3"></script>
-  <script type="module" src="js/nube.js?v=3"></script>
+  <script src="js/app.js?v=4"></script>
+  <script src="js/firebase-config.js?v=4"></script>
+  <script type="module" src="js/nube.js?v=4"></script>
 </body>
 </html>
