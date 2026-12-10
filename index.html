@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="img/icono.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/icono-192.png">
-  <link rel="stylesheet" href="css/app.css?v=4">
+  <link rel="stylesheet" href="css/app.css?v=5">
 </head>
 <body>
   <header class="barra-sup">
@@ -77,6 +77,14 @@
     <!-- PRESUPUESTO -->
     <section id="v-presupuesto" class="vista" hidden aria-labelledby="t-pres">
       <h2 id="t-pres" class="oculto">Plan</h2>
+      <div class="tarjeta">
+        <div class="fila-tit"><h3>Ingresos fijos</h3><button class="btn chico" id="ingfijo-nuevo">+ Agregar</button></div>
+        <div id="lista-ingfijos"></div>
+      </div>
+      <div class="tarjeta">
+        <div class="fila-tit"><h3>Deudas</h3><button class="btn chico" id="deuda-nueva">+ Nueva</button></div>
+        <div id="lista-deudas"></div>
+      </div>
       <div class="tarjeta">
         <div class="fila-tit"><h3>Metas de ahorro</h3><button class="btn chico" id="meta-nueva">+ Nueva meta</button></div>
         <div id="lista-metas"></div>
@@ -248,14 +256,14 @@
       </div>
       <div class="fila">
         <label class="campo crece">Categoría <select name="categoria"></select></label>
-        <label class="campo dia">Vence el día
+        <label class="campo dia"><span id="fijo-dia-txt">Vence el día</span>
           <input type="number" name="dia" inputmode="numeric" min="1" max="31" value="10">
         </label>
       </div>
-      <label class="campo">Se paga con <select name="medio"></select></label>
-      <label class="check"><input type="checkbox" name="auto"> Anotarlo solo el día del vencimiento <small>(para montos que no cambian, como el alquiler o una suscripción)</small></label>
+      <label class="campo" id="fijo-medio">Se paga con <select name="medio"></select></label>
+      <label class="check"><input type="checkbox" name="auto"> Anotarlo solo ese día <small>(para montos que no cambian, como el sueldo, el alquiler o una suscripción)</small></label>
       <label class="check"><input type="checkbox" name="activo" checked> Activo <small>(sacalo para pausarlo sin borrarlo)</small></label>
-      <p class="nota">Si no se anota solo, te avisamos 3 días antes y lo anotás con un toque, corrigiendo el monto si cambió (por ejemplo UTE).</p>
+      <p class="nota" id="fijo-nota"></p>
       <div class="acciones">
         <button type="button" class="btn peligro" id="fijo-borrar" hidden>Borrar</button>
         <span class="crece"></span>
@@ -287,6 +295,47 @@
         <button type="button" class="btn peligro" id="meta-borrar" hidden>Borrar</button>
         <span class="crece"></span>
         <button type="button" class="btn sec" id="meta-cancelar">Cancelar</button>
+        <button type="submit" class="btn">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Deuda -->
+  <dialog id="dlg-deuda" aria-labelledby="dlg-deuda-tit">
+    <form method="dialog" id="form-deuda">
+      <h2 id="dlg-deuda-tit">Nueva deuda</h2>
+      <div class="segmento" role="radiogroup" aria-label="Tipo de deuda">
+        <label><input type="radio" name="tipo" value="debo" checked><span>Yo debo</span></label>
+        <label><input type="radio" name="tipo" value="meDeben"><span>Me deben</span></label>
+      </div>
+      <label class="campo"><span id="deuda-persona-txt">¿A quién le debés?</span>
+        <input type="text" name="persona" maxlength="40" required placeholder="Ej.: Mamá, Juan, Banco">
+      </label>
+      <div class="fila">
+        <label class="campo crece">Monto total
+          <input type="number" name="monto" inputmode="decimal" min="0.01" step="0.01" required>
+        </label>
+        <label class="campo">Moneda
+          <select name="moneda"><option value="UYU">$ (pesos)</option><option value="USD">US$ (dólares)</option></select>
+        </label>
+      </div>
+      <label class="campo">Detalle (opcional)
+        <input type="text" name="nota" maxlength="60" placeholder="Ej.: entradas del recital, préstamo">
+      </label>
+      <div class="fila">
+        <label class="campo crece">Desde
+          <input type="date" name="fecha" required>
+        </label>
+        <label class="campo crece">Hay que saldarla antes de (opcional)
+          <input type="date" name="vence">
+        </label>
+      </div>
+      <label class="check"><input type="checkbox" name="mueve"> <span id="deuda-mueve-txt">Me prestaron la plata ahora (suma al saldo)</span></label>
+      <p class="nota">Dejalo sin marcar si la deuda es por algo que ya anotaste (por ejemplo, pagaste la cena de un amigo).</p>
+      <div class="acciones">
+        <button type="button" class="btn peligro" id="deuda-borrar" hidden>Borrar</button>
+        <span class="crece"></span>
+        <button type="button" class="btn sec" id="deuda-cancelar">Cancelar</button>
         <button type="submit" class="btn">Guardar</button>
       </div>
     </form>
@@ -338,8 +387,8 @@
 
   <div class="toast" id="aviso" role="status" aria-live="polite"></div>
 
-  <script src="js/app.js?v=4"></script>
-  <script src="js/firebase-config.js?v=4"></script>
-  <script type="module" src="js/nube.js?v=4"></script>
+  <script src="js/app.js?v=5"></script>
+  <script src="js/firebase-config.js?v=5"></script>
+  <script type="module" src="js/nube.js?v=5"></script>
 </body>
 </html>

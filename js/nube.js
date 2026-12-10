@@ -78,6 +78,7 @@ const perfilDe = (d) => ({
   pagos: d.pagos || [],
   metas: d.metas || [],
   fijos: d.fijos || [],
+  deudas: d.deudas || [],
   actualizado: Date.now()
 });
 
@@ -138,12 +139,13 @@ async function unir(uid) {
       const pagos = unirPorId(p.pagos, local.pagos);
       const metas = unirPorId(p.metas, local.metas);
       const fijos = unirPorId(p.fijos, local.fijos);
-      ops.push((b) => b.set(refs.perfil, Object.assign({}, p, { presupuestos, tarjetas, pagos, metas, fijos, actualizado: Date.now() })));
+      const deudas = unirPorId(p.deudas, local.deudas);
+      ops.push((b) => b.set(refs.perfil, Object.assign({}, p, { presupuestos, tarjetas, pagos, metas, fijos, deudas, actualizado: Date.now() })));
     }
   }
   await enTandas(ops);
   const subidos = propios ? local.movimientos.filter((m) => !enNube.has(m.id)).length : 0;
-  F.desdeNube({ cuenta: uid, ...(propios ? {} : { movimientos: [], presupuestos: {}, tarjetas: [], pagos: [], metas: [], fijos: [] }) });
+  F.desdeNube({ cuenta: uid, ...(propios ? {} : { movimientos: [], presupuestos: {}, tarjetas: [], pagos: [], metas: [], fijos: [], deudas: [] }) });
   if (subidos) F.aviso('Se subieron ' + subidos + ' movimiento(s) de este dispositivo a tu cuenta.');
 }
 
@@ -158,7 +160,7 @@ function escuchar() {
     if (!s.exists()) return;
     const p = s.data();
     F.desdeNube({ presupuestos: p.presupuestos || {}, cotizacion: p.cotizacion || null, ajustes: p.ajustes || { monedaVista: 'UYU' },
-      tarjetas: p.tarjetas || [], pagos: p.pagos || [], metas: p.metas || [], fijos: p.fijos || [] });
+      tarjetas: p.tarjetas || [], pagos: p.pagos || [], metas: p.metas || [], fijos: p.fijos || [], deudas: p.deudas || [] });
   }, errorNube));
 }
 function dejarDeEscuchar() { desuscribir.forEach((f) => f()); desuscribir = []; }

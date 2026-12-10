@@ -263,3 +263,13 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .check input { width: 20px; height: 20px; margin-top: 2px; flex: 0 0 auto; }
 .check small { color: var(--tinta-2); }
 .campo.dia { width: 7rem; }
+
+/* Deudas e ingresos fijos */
+.alerta.info { background: #e0f2fe; color: #075985; }
+@media (prefers-color-scheme: dark) { .alerta.info { background: #0c2a3d; color: #7dd3fc; } }
+.deuda { border-top: 1px solid var(--linea); padding: .6rem 0; }
+.deuda .fila-tit span { min-width: 0; }
+.deuda .btn { margin-top: .25rem; }
+.sep { height: 1rem; }
+.vacio.chico { padding: .5rem 0; text-align: left; font-size: .9rem; }
+.tarjeta h4 { margin: .25rem 0; font-size: .95rem; }

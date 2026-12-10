@@ -19,7 +19,7 @@
 
   /* ---------- Datos ---------- */
   function vacio() {
-    return { version: 1, movimientos: [], presupuestos: {}, cotizacion: null, ajustes: { monedaVista: 'UYU' }, tarjetas: [], pagos: [], metas: [], fijos: [] };
+    return { version: 1, movimientos: [], presupuestos: {}, cotizacion: null, ajustes: { monedaVista: 'UYU' }, tarjetas: [], pagos: [], metas: [], fijos: [], deudas: [] };
   }
   function cargar() {
     try {
@@ -139,8 +139,15 @@
     if (k) pagos().filter((x) => x.fecha.slice(0, 7) === k).forEach((x) => { pagado += pagoEnPesos(x); });
     if (k) metas().forEach((mt) => (mt.aportes || []).filter((a) => a.fecha.slice(0, 7) === k)
       .forEach((a) => { ahorro += mt.moneda === 'USD' ? a.monto * (a.cot || cot() || 0) : a.monto; }));
+    let deudasNeto = 0;
+    if (k) deudas().forEach((d) => {
+      const signo = d.tipo === 'debo' ? 1 : -1; // debo: entra plata al pedirla y sale al pagar
+      const enPesos = (v, c) => d.moneda === 'USD' ? v * (c || cot() || 0) : v;
+      if (d.mueve && d.fecha.slice(0, 7) === k) deudasNeto += signo * enPesos(d.monto, d.cot);
+      (d.pagos || []).filter((x) => x.fecha.slice(0, 7) === k).forEach((x) => { deudasNeto -= signo * enPesos(x.monto, x.cot); });
+    });
     gas += pagado;
-    return { ing, gas, sinConv, porCat, credito, pagado, consumo, ahorro };
+    return { ing, gas, sinConv, porCat, credito, pagado, consumo, ahorro, deudasNeto };
   }
 
   /* ---------- Render ---------- */
@@ -155,7 +162,7 @@
     renderCotizacion();
     if (vista === 'inicio') renderInicio();
     if (vista === 'movimientos') renderMovimientos();
-    if (vista === 'presupuesto') { renderPresupuesto(); renderFijos(); renderMetas(); }
+    if (vista === 'presupuesto') { renderPresupuesto(); renderFijos(); renderMetas(); renderDeudas(); }
     if (vista === 'resumen') renderResumen();
     if (vista === 'tarjetas') renderTarjetas();
   }
@@ -192,7 +199,7 @@
     const lista = movsDelMes();
     const t = totales(lista, clave(anio, mes));
     const mv = monVista();
-    $('#saldo-mes').textContent = dinero(enVista(t.ing - t.gas - t.ahorro), mv);
+    $('#saldo-mes').textContent = dinero(enVista(t.ing - t.gas - t.ahorro + t.deudasNeto), mv);
     $('#tot-ing').textContent = dinero(enVista(t.ing), mv);
     $('#tot-gas').textContent = dinero(enVista(t.gas), mv);
     const notas = [];
@@ -200,6 +207,7 @@
     else if (lista.some((m) => m.moneda === 'USD')) notas.push('Incluye dólares convertidos con la cotización guardada.');
     if (t.credito) notas.push('Compraste ' + dinero(t.credito, 'UYU') + ' con tarjeta de crédito: se descuenta cuando pagás el resumen.');
     if (t.pagado) notas.push('Los gastos incluyen ' + dinero(t.pagado, 'UYU') + ' de pagos de tarjeta.');
+    if (t.deudasNeto) notas.push('Las deudas ' + (t.deudasNeto > 0 ? 'suman ' : 'restan ') + dinero(Math.abs(t.deudasNeto), 'UYU') + ' al saldo de este mes (pagos, cobros y préstamos).');
     if (t.ahorro > 0) notas.push('Apartaste ' + dinero(t.ahorro, 'UYU') + ' para tus metas (ya descontado del saldo).');
     else if (t.ahorro < 0) notas.push('Retiraste ' + dinero(-t.ahorro, 'UYU') + ' de tus metas (sumado al saldo).');
     $('#nota-conv').textContent = notas.join(' ');
@@ -224,11 +232,23 @@
     if (clave(anio, mes) === hoyISO().slice(0, 7)) {
       for (const f of fijosPendientes()) {
         const dias = diasHasta(f.vence);
+        if (f.tipo === 'ingreso') {
+          if (dias <= 0) al.push('<div class="alerta info"><span aria-hidden="true">💼</span><span>¿Ya cobraste <b>' + esc(f.nombre) + '</b> (' + dinero(f.monto, f.moneda) + ')? <button class="link" data-pagar-fijo="' + esc(f.id) + '">Anotar cobro</button></span></div>');
+          continue;
+        }
         const txt = '<b>' + esc(f.nombre) + '</b> (' + dinero(f.monto, f.moneda) + ')';
         const btn = ' <button class="link" data-pagar-fijo="' + esc(f.id) + '">Anotar pago</button>';
         if (dias < 0) al.push('<div class="alerta critico" role="alert"><span aria-hidden="true">📅</span><span>Venció ' + txt + ' el ' + fechaCorta(f.vence).replace(/\.$/, '') + '.' + btn + '</span></div>');
         else if (dias <= 3) al.push('<div class="alerta aviso"><span aria-hidden="true">📅</span><span>' + txt + ' vence ' + (dias === 0 ? 'hoy' : dias === 1 ? 'mañana' : 'el ' + fechaCorta(f.vence).replace(/\.$/, '')) + '.' + btn + '</span></div>');
       }
+    }
+    for (const d of deudas()) {
+      const falta = restaDeuda(d); if (!d.vence || falta <= 0) continue;
+      const dias = diasHasta(d.vence);
+      if (dias > 5) continue;
+      const quien = d.tipo === 'debo' ? 'Le debés ' + dinero(falta, d.moneda) + ' a <b>' + esc(d.persona) + '</b>' : '<b>' + esc(d.persona) + '</b> te debe ' + dinero(falta, d.moneda);
+      const cuando = dias < 0 ? ': venció el ' + fechaCorta(d.vence).replace(/\.$/, '') : dias === 0 ? ': vence hoy' : ': vence el ' + fechaCorta(d.vence).replace(/\.$/, '');
+      al.push('<div class="alerta ' + (dias < 0 && d.tipo === 'debo' ? 'critico' : 'aviso') + '"><span aria-hidden="true">🤝</span><span>' + quien + cuando + '. <button class="link" data-ir="presupuesto">Ver</button></span></div>');
     }
     $('#alertas').innerHTML = al.join('');
 
@@ -495,49 +515,59 @@
         if (k < f.desde || anotadoEn(f, k) || (f.omitidos || []).includes(k)) continue;
         const fecha = diaEn(k, f.dia);
         if (fecha > hoyISO()) continue;
-        const mov = { id: idFijo(f, k), creado: Date.now(), editado: Date.now(), tipo: 'gasto', monto: f.monto, moneda: f.moneda,
+        const mov = { id: idFijo(f, k), creado: Date.now(), editado: Date.now(), tipo: f.tipo || 'gasto', monto: f.monto, moneda: f.moneda,
           categoria: f.categoria, fecha, nota: f.nombre, fijo: f.id };
-        if (f.medio && tarjeta(f.medio)) mov.medio = f.medio;
+        if (mov.tipo === 'gasto' && f.medio && tarjeta(f.medio)) mov.medio = f.medio;
         if (mov.moneda === 'USD') mov.cot = cot() || null;
         datos.movimientos.push(mov); nube('mov', mov); n++;
       }
     }
-    if (n) { guardar(); aviso('Se anotaron ' + n + ' gasto(s) fijo(s).'); }
+    if (n) { guardar(); aviso('Se anotaron ' + n + ' movimiento(s) fijo(s).'); }
   }
-  function renderFijos() {
+  function renderFijos() { listaFijos('gasto', '#lista-fijos'); listaFijos('ingreso', '#lista-ingfijos'); }
+  function listaFijos(tipo, sel) {
     const k = hoyISO().slice(0, 7);
-    const lista = fijos();
-    if (!lista.length) { $('#lista-fijos').innerHTML = '<p class="vacio">Sin gastos fijos. Cargá el alquiler, UTE, el celular, las suscripciones…</p>'; return; }
+    const ing = tipo === 'ingreso';
+    const lista = fijos().filter((f) => (f.tipo || 'gasto') === tipo);
+    if (!lista.length) { $(sel).innerHTML = '<p class="vacio">' + (ing ? 'Sin ingresos fijos. Cargá tu sueldo y lo que cobrás todos los meses.' : 'Sin gastos fijos. Cargá el alquiler, UTE, el celular, las suscripciones…') + '</p>'; return; }
     const total = lista.filter((f) => f.activo !== false).reduce((a, f) => a + (f.moneda === 'USD' ? f.monto * (cot() || 0) : f.monto), 0);
-    $('#lista-fijos').innerHTML = '<p class="nota">Total por mes: <b>' + dinero(total, 'UYU') + '</b></p><ul class="lista-mov">' +
+    $(sel).innerHTML = '<p class="nota">Total por mes: <b>' + dinero(total, 'UYU') + '</b></p><ul class="lista-mov">' +
       lista.slice().sort((a, b) => a.dia - b.dia).map((f) => {
         const pagado = anotadoEn(f, k), omit = (f.omitidos || []).includes(k);
-        const est = f.activo === false ? '<span class="chip">Pausado</span>' : pagado ? '<span class="chip ok">Pagado</span>'
-          : omit ? '<span class="chip">Salteado</span>' : diasHasta(diaEn(k, f.dia)) < 0 ? '<span class="chip mal">Vencido</span>' : '<span class="chip alto">Pendiente</span>';
+        const est = f.activo === false ? '<span class="chip">Pausado</span>' : pagado ? '<span class="chip ok">' + (ing ? 'Cobrado' : 'Pagado') + '</span>'
+          : omit ? '<span class="chip">Salteado</span>' : diasHasta(diaEn(k, f.dia)) < 0 ? (ing ? '<span class="chip alto">Sin anotar</span>' : '<span class="chip mal">Vencido</span>') : '<span class="chip">Pendiente</span>';
         return '<li><div class="fijo"><button class="mov" data-editar-fijo="' + esc(f.id) + '"><span class="ico" aria-hidden="true">' + (ICONO[f.categoria] || '•') + '</span>' +
-          '<span class="txt"><span class="cat">' + esc(f.nombre) + '</span><span class="det">Vence el ' + f.dia + ' de cada mes' + (f.auto ? ' · se anota solo' : '') +
+          '<span class="txt"><span class="cat">' + esc(f.nombre) + '</span><span class="det">' + (ing ? 'Se cobra' : 'Vence') + ' el ' + f.dia + ' de cada mes' + (f.auto ? ' · se anota solo' : '') +
           (f.medio && tarjeta(f.medio) ? ' · 💳 ' + esc(tarjeta(f.medio).nombre) : '') + '</span></span>' +
-          '<span class="monto gasto">' + dinero(f.monto, f.moneda) + '</span></button>' +
-          '<div class="fijo-pie">' + est + (f.activo !== false && !pagado ? ' <button class="link" data-pagar-fijo="' + esc(f.id) + '">Anotar pago</button>' : '') + '</div></div></li>';
+          '<span class="monto ' + tipo + '">' + (ing ? '+' : '') + dinero(f.monto, f.moneda) + '</span></button>' +
+          '<div class="fijo-pie">' + est + (f.activo !== false && !pagado ? ' <button class="link" data-pagar-fijo="' + esc(f.id) + '">' + (ing ? 'Anotar cobro' : 'Anotar pago') + '</button>' : '') + '</div></div></li>';
       }).join('') + '</ul>';
   }
   function pagarFijo(id) {
     const f = fijos().find((x) => x.id === id); if (!f) return;
     const k = hoyISO().slice(0, 7);
-    abrirForm(null, { id: idFijo(f, k), fijo: f.id, monto: f.monto, moneda: f.moneda, categoria: f.categoria, nota: f.nombre,
+    abrirForm(null, { id: idFijo(f, k), fijo: f.id, tipo: f.tipo || 'gasto', monto: f.monto, moneda: f.moneda, categoria: f.categoria, nota: f.nombre,
       medio: f.medio || '', fecha: hoyISO() });
   }
   const dlgFijo = $('#dlg-fijo'), formFijo = $('#form-fijo');
   let editFijo = null;
-  function abrirFijo(f) {
+  let tipoFijo = 'gasto';
+  function abrirFijo(f, tipo) {
     editFijo = f || null;
-    $('#dlg-fijo-tit').textContent = f ? 'Editar gasto fijo' : 'Nuevo gasto fijo';
+    tipoFijo = f ? (f.tipo || 'gasto') : (tipo || 'gasto');
+    const ing = tipoFijo === 'ingreso';
+    $('#dlg-fijo-tit').textContent = (f ? 'Editar ' : 'Nuevo ') + (ing ? 'ingreso fijo' : 'gasto fijo');
+    formFijo.nombre.placeholder = ing ? 'Ej.: Sueldo, Beca, Alquiler que cobro' : 'Ej.: Alquiler, UTE, Netflix';
+    $('#fijo-dia-txt').textContent = ing ? 'Se cobra el día' : 'Vence el día';
+    $('#fijo-medio').hidden = ing;
+    $('#fijo-nota').textContent = ing ? 'Si no se anota solo, el día de cobro te preguntamos si ya cobraste y lo anotás con un toque.'
+      : 'Si no se anota solo, te avisamos 3 días antes y lo anotás con un toque, corrigiendo el monto si cambió (por ejemplo UTE).';
     formFijo.nombre.value = f ? f.nombre : '';
     formFijo.monto.value = f ? f.monto : '';
     formFijo.moneda.value = f ? f.moneda : 'UYU';
-    formFijo.categoria.innerHTML = CATEGORIAS.gasto.map(([c]) => '<option' + (f && f.categoria === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
-    if (!f) formFijo.categoria.value = 'Servicios (UTE, OSE, internet)';
-    formFijo.dia.value = f ? f.dia : 10;
+    formFijo.categoria.innerHTML = CATEGORIAS[tipoFijo].map(([c]) => '<option' + (f && f.categoria === c ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
+    if (!f) formFijo.categoria.value = ing ? 'Sueldo' : 'Servicios (UTE, OSE, internet)';
+    formFijo.dia.value = f ? f.dia : (ing ? 1 : 10);
     formFijo.medio.innerHTML = ['<option value="">Efectivo o cuenta</option>'].concat(tarjetas().map((t) => '<option value="' + esc(t.id) + '">💳 ' + esc(t.nombre) + '</option>')).join('');
     formFijo.medio.value = f && f.medio && tarjeta(f.medio) ? f.medio : '';
     formFijo.auto.checked = f ? !!f.auto : false;
@@ -550,22 +580,23 @@
     const monto = parseFloat(String(formFijo.monto.value).replace(',', '.'));
     if (!formFijo.nombre.value.trim()) { formFijo.nombre.focus(); return; }
     if (!(monto > 0)) { formFijo.monto.focus(); return; }
-    const f = { id: editFijo ? editFijo.id : uid(), nombre: formFijo.nombre.value.trim(), monto: redondo(monto), moneda: formFijo.moneda.value,
+    const f = { id: editFijo ? editFijo.id : uid(), tipo: tipoFijo, nombre: formFijo.nombre.value.trim(), monto: redondo(monto), moneda: formFijo.moneda.value,
       categoria: formFijo.categoria.value, dia: Math.max(1, Math.min(31, parseInt(formFijo.dia.value, 10) || 1)),
       auto: formFijo.auto.checked, activo: formFijo.activo.checked, desde: editFijo ? editFijo.desde : hoyISO().slice(0, 7),
       omitidos: editFijo ? (editFijo.omitidos || []) : [] };
-    if (formFijo.medio.value) f.medio = formFijo.medio.value;
+    if (tipoFijo === 'gasto' && formFijo.medio.value) f.medio = formFijo.medio.value;
     if (editFijo) datos.fijos = fijos().map((x) => x.id === f.id ? f : x); else fijos().push(f);
-    guardar(); nube('perfil'); dlgFijo.close(); aviso(editFijo ? 'Gasto fijo actualizado' : 'Gasto fijo agregado');
+    guardar(); nube('perfil'); dlgFijo.close(); aviso(tipoFijo === 'ingreso' ? (editFijo ? 'Ingreso fijo actualizado' : 'Ingreso fijo agregado') : (editFijo ? 'Gasto fijo actualizado' : 'Gasto fijo agregado'));
     anotarFijosAutomaticos(); render();
   });
   $('#fijo-cancelar').addEventListener('click', () => dlgFijo.close());
   $('#fijo-borrar').addEventListener('click', () => {
-    if (!editFijo || !confirm('¿Borrar el gasto fijo ' + editFijo.nombre + '? Los pagos ya anotados quedan.')) return;
+    if (!editFijo || !confirm('¿Borrar ' + editFijo.nombre + '? Lo que ya se anotó queda.')) return;
     datos.fijos = fijos().filter((x) => x.id !== editFijo.id);
     guardar(); nube('perfil'); dlgFijo.close(); aviso('Gasto fijo borrado'); render();
   });
-  $('#fijo-nuevo').addEventListener('click', () => abrirFijo());
+  $('#fijo-nuevo').addEventListener('click', () => abrirFijo(null, 'gasto'));
+  $('#ingfijo-nuevo').addEventListener('click', () => abrirFijo(null, 'ingreso'));
 
   /* ---------- Metas de ahorro ---------- */
   const ahorrado = (mt) => redondo((mt.aportes || []).reduce((a, x) => a + x.monto, 0));
@@ -625,19 +656,35 @@
   $('#meta-nueva').addEventListener('click', () => abrirMeta());
   const dlgAporte = $('#dlg-aporte'), formAporte = $('#form-aporte');
   let aportando = null;
-  function abrirAporte(mt, signo) {
-    aportando = { mt, signo };
-    $('#dlg-aporte-tit').textContent = (signo > 0 ? 'Apartar plata para ' : 'Sacar plata de ') + mt.nombre;
+  function abrirAporte(mt, signo, tipo) {
+    aportando = { mt, signo, tipo: tipo || 'meta' };
     $('#aporte-moneda').textContent = mt.moneda === 'USD' ? 'US$' : '$';
     formAporte.monto.value = ''; formAporte.fecha.value = hoyISO();
-    $('#aporte-info').textContent = signo > 0 ? 'Se descuenta del saldo del mes, como plata que guardaste.' : 'Tenés ' + dinero(ahorrado(mt), mt.moneda) + ' apartados. Lo que saques vuelve al saldo.';
+    if (tipo === 'deuda') {
+      const debo = mt.tipo === 'debo', falta = restaDeuda(mt);
+      $('#dlg-aporte-tit').textContent = debo ? 'Pagarle a ' + mt.persona : 'Cobrarle a ' + mt.persona;
+      $('#aporte-info').textContent = (debo ? 'Le debés ' : 'Te debe ') + dinero(falta, mt.moneda) + '. ' + (debo ? 'Lo que pagues se descuenta del saldo.' : 'Lo que cobres suma al saldo.');
+      formAporte.monto.value = falta;
+    } else {
+      $('#dlg-aporte-tit').textContent = (signo > 0 ? 'Apartar plata para ' : 'Sacar plata de ') + mt.nombre;
+      $('#aporte-info').textContent = signo > 0 ? 'Se descuenta del saldo del mes, como plata que guardaste.' : 'Tenés ' + dinero(ahorrado(mt), mt.moneda) + ' apartados. Lo que saques vuelve al saldo.';
+    }
     dlgAporte.showModal(); setTimeout(() => formAporte.monto.focus(), 50);
   }
   formAporte.addEventListener('submit', (e) => {
     e.preventDefault();
-    const { mt, signo } = aportando;
+    const { mt, signo, tipo } = aportando;
     let v = redondo(parseFloat(String(formAporte.monto.value).replace(',', '.')) || 0);
     if (!(v > 0)) { formAporte.monto.focus(); return; }
+    if (tipo === 'deuda') {
+      v = Math.min(v, restaDeuda(mt));
+      const pg = { id: uid(), fecha: formAporte.fecha.value || hoyISO(), monto: v };
+      if (mt.moneda === 'USD') pg.cot = cot() || null;
+      mt.pagos = (mt.pagos || []).concat(pg);
+      guardar(); nube('perfil'); dlgAporte.close();
+      aviso(restaDeuda(mt) === 0 ? '¡Deuda saldada!' : (mt.tipo === 'debo' ? 'Pago anotado' : 'Cobro anotado')); render();
+      return;
+    }
     if (signo < 0) v = Math.min(v, ahorrado(mt));
     const ap = { id: uid(), fecha: formAporte.fecha.value || hoyISO(), monto: signo * v };
     if (mt.moneda === 'USD') ap.cot = cot() || null;
@@ -653,6 +700,82 @@
     else if ((b = t('[data-editar-meta]'))) abrirMeta(metas().find((x) => x.id === b.dataset.editarMeta));
     else if ((b = t('[data-aportar]'))) abrirAporte(metas().find((x) => x.id === b.dataset.aportar), 1);
     else if ((b = t('[data-retirar]'))) abrirAporte(metas().find((x) => x.id === b.dataset.retirar), -1);
+  });
+
+  /* ---------- Deudas ---------- */
+  const deudas = () => datos.deudas || (datos.deudas = []);
+  const pagadoDeuda = (d) => redondo((d.pagos || []).reduce((a, x) => a + x.monto, 0));
+  const restaDeuda = (d) => Math.max(0, redondo(d.monto - pagadoDeuda(d)));
+  function renderDeudas() {
+    const grupo = (tipo, titulo, vacio) => {
+      const lista = deudas().filter((d) => d.tipo === tipo)
+        .sort((a, b) => (restaDeuda(b) > 0) - (restaDeuda(a) > 0) || (a.vence || '9').localeCompare(b.vence || '9'));
+      const pesos = lista.reduce((a, d) => a + (d.moneda === 'USD' ? restaDeuda(d) * (cot() || 0) : restaDeuda(d)), 0);
+      const h = '<div class="fila-tit"><h4>' + titulo + '</h4>' + (pesos ? '<b class="' + (tipo === 'debo' ? 'gasto' : 'ingreso') + '">' + dinero(pesos, 'UYU') + '</b>' : '') + '</div>';
+      if (!lista.length) return h + '<p class="vacio chico">' + vacio + '</p>';
+      return h + lista.map((d) => {
+        const falta = restaDeuda(d), pag = pagadoDeuda(d), p = Math.min(1, pag / d.monto);
+        const venc = d.vence && falta > 0 ? (diasHasta(d.vence) < 0 ? ' · <span class="chip mal">Venció el ' + fechaCorta(d.vence) + '</span>' : ' · vence el ' + fechaCorta(d.vence)) : '';
+        return '<div class="deuda"><div class="fila-tit"><span><b>' + esc(d.persona) + '</b>' + (d.nota ? ' · ' + esc(d.nota) : '') + '</span>' +
+          '<button class="link" data-editar-deuda="' + esc(d.id) + '">Editar</button></div>' +
+          (falta > 0 ? '<p class="monto-res">' + dinero(falta, d.moneda) + ' <small>de ' + dinero(d.monto, d.moneda) + '</small></p>'
+            : '<p class="monto-res">' + dinero(d.monto, d.moneda) + ' <span class="chip ok">Saldada</span></p>') +
+          (pag > 0 && falta > 0 ? '<div class="barra"><i class="listo" style="width:' + (p * 100) + '%"></i></div>' : '') +
+          '<p class="nota">Desde el ' + fechaCorta(d.fecha) + venc + (pag > 0 ? ' · ' + (tipo === 'debo' ? 'pagaste ' : 'te devolvió ') + dinero(pag, d.moneda) : '') + '</p>' +
+          (falta > 0 ? '<button class="btn chico" data-pagar-deuda="' + esc(d.id) + '">' + (tipo === 'debo' ? 'Anotar pago' : 'Anotar cobro') + '</button>' : '') +
+          '</div>';
+      }).join('');
+    };
+    $('#lista-deudas').innerHTML = grupo('debo', 'Lo que debo', 'No debés nada.') + '<div class="sep"></div>' + grupo('meDeben', 'Lo que me deben', 'Nadie te debe.');
+  }
+  const dlgDeuda = $('#dlg-deuda'), formDeuda = $('#form-deuda');
+  let editDeuda = null;
+  function ajustarDeuda() {
+    const debo = formDeuda.tipo.value === 'debo';
+    $('#deuda-persona-txt').textContent = debo ? '¿A quién le debés?' : '¿Quién te debe?';
+    $('#deuda-mueve-txt').textContent = debo ? 'Me prestaron la plata ahora (suma al saldo)' : 'Presté la plata ahora (resta del saldo)';
+  }
+  function abrirDeuda(d) {
+    editDeuda = d || null;
+    $('#dlg-deuda-tit').textContent = d ? 'Editar deuda' : 'Nueva deuda';
+    formDeuda.tipo.value = d ? d.tipo : 'debo';
+    formDeuda.persona.value = d ? d.persona : '';
+    formDeuda.monto.value = d ? d.monto : '';
+    formDeuda.moneda.value = d ? d.moneda : 'UYU';
+    formDeuda.moneda.disabled = !!(d && (d.pagos || []).length);
+    formDeuda.nota.value = d ? (d.nota || '') : '';
+    formDeuda.fecha.value = d ? d.fecha : hoyISO();
+    formDeuda.vence.value = d && d.vence ? d.vence : '';
+    formDeuda.mueve.checked = d ? !!d.mueve : false;
+    $('#deuda-borrar').hidden = !d;
+    ajustarDeuda(); dlgDeuda.showModal();
+  }
+  formDeuda.addEventListener('change', (e) => { if (e.target.name === 'tipo') ajustarDeuda(); });
+  formDeuda.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const monto = parseFloat(String(formDeuda.monto.value).replace(',', '.'));
+    if (!formDeuda.persona.value.trim()) { formDeuda.persona.focus(); return; }
+    if (!(monto > 0)) { formDeuda.monto.focus(); return; }
+    const d = { id: editDeuda ? editDeuda.id : uid(), tipo: formDeuda.tipo.value, persona: formDeuda.persona.value.trim(), monto: redondo(monto),
+      moneda: editDeuda && (editDeuda.pagos || []).length ? editDeuda.moneda : formDeuda.moneda.value,
+      nota: formDeuda.nota.value.trim(), fecha: formDeuda.fecha.value || hoyISO(), mueve: formDeuda.mueve.checked,
+      pagos: editDeuda ? (editDeuda.pagos || []) : [] };
+    if (formDeuda.vence.value) d.vence = formDeuda.vence.value;
+    if (d.moneda === 'USD') d.cot = (editDeuda && editDeuda.cot) || cot() || null;
+    if (editDeuda) datos.deudas = deudas().map((x) => x.id === d.id ? d : x); else deudas().push(d);
+    guardar(); nube('perfil'); dlgDeuda.close(); aviso(editDeuda ? 'Deuda actualizada' : 'Deuda agregada'); render();
+  });
+  $('#deuda-cancelar').addEventListener('click', () => dlgDeuda.close());
+  $('#deuda-borrar').addEventListener('click', () => {
+    if (!editDeuda || !confirm('¿Borrar la deuda con ' + editDeuda.persona + '? Sus pagos dejan de contar en el saldo.')) return;
+    datos.deudas = deudas().filter((x) => x.id !== editDeuda.id);
+    guardar(); nube('perfil'); dlgDeuda.close(); aviso('Deuda borrada'); render();
+  });
+  $('#deuda-nueva').addEventListener('click', () => abrirDeuda());
+  document.addEventListener('click', (e) => {
+    let b;
+    if ((b = e.target.closest('[data-editar-deuda]'))) abrirDeuda(deudas().find((x) => x.id === b.dataset.editarDeuda));
+    else if ((b = e.target.closest('[data-pagar-deuda]'))) { const d = deudas().find((x) => x.id === b.dataset.pagarDeuda); if (d) abrirAporte(d, 1, 'deuda'); }
   });
 
   /* ---------- Formulario ---------- */
@@ -677,8 +800,9 @@
     form.nota.value = m ? (m.nota || '') : '';
     llenarMedios(m ? (m.medio || '') : (datos.ultimoMedio || ''));
     if (plantilla) {
-      $('#dlg-mov-tit').textContent = 'Pagar ' + plantilla.nota;
-      form.tipo.value = 'gasto'; llenarCategorias('gasto', plantilla.categoria);
+      const tp = plantilla.tipo || 'gasto';
+      $('#dlg-mov-tit').textContent = (tp === 'ingreso' ? 'Cobrar ' : 'Pagar ') + plantilla.nota;
+      form.tipo.value = tp; llenarCategorias(tp, plantilla.categoria);
       form.monto.value = plantilla.monto; form.moneda.value = plantilla.moneda;
       form.fecha.value = plantilla.fecha; form.nota.value = plantilla.nota;
       llenarMedios(plantilla.medio || '');
