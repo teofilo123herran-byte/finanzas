@@ -9,6 +9,12 @@ App web de finanzas personales que se instala en el celular y la compu, en pesos
 - **Presupuesto mensual**: un tope por categoría, con aviso al 80 % y al pasarte.
 - **Resumen**: gastos del mes por categoría e ingresos contra gastos de los últimos 6 meses, con vista de tabla.
 - **Cotización del dólar**: intenta traerla de [DolarApi](https://dolarapi.com) (venta) y, si no puede, se carga a mano.
+- **Tarjetas de crédito y débito**, todas las que quieras:
+  - Cada gasto se anota con su medio de pago (efectivo o cuenta, o una tarjeta).
+  - **Débito**: se descuenta del saldo al momento.
+  - **Crédito**: la compra va al resumen según el día de cierre, y se descuenta del saldo cuando tocás **"Pagué el resumen"** (se puede pagar una parte). Compras en **cuotas** (hasta 36), cada una en su resumen.
+  - Resumen en pesos y en dólares por separado, **límite disponible**, y aviso en Inicio 5 días antes del vencimiento y si venció.
+  - El presupuesto y el gráfico por categoría cuentan lo que compraste el día de la compra; el saldo cuenta la plata que salió.
 - **Respaldo**: descargar y volver a cargar todos los datos en un archivo.
 - Funciona sin conexión una vez abierta.
 
@@ -37,7 +43,7 @@ El plan gratis (Spark) alcanza de sobra para uso personal y de amigos: 50.000 le
 
 ## Etapas siguientes
 
-3. **Metas de ahorro, gastos fijos** con aviso antes del vencimiento, y **tarjeta de crédito** (cuotas y cierre).
+3. **Metas de ahorro** y **gastos fijos** con aviso antes del vencimiento.
 4. **Gastos compartidos:** dividir gastos con otras personas y ver quién le debe a quién.
 
 ## Cómo publicarla (GitHub Pages)

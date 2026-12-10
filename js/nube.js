@@ -74,6 +74,8 @@ const perfilDe = (d) => ({
   presupuestos: d.presupuestos || {},
   cotizacion: d.cotizacion || null,
   ajustes: d.ajustes || { monedaVista: 'UYU' },
+  tarjetas: d.tarjetas || [],
+  pagos: d.pagos || [],
   actualizado: Date.now()
 });
 
@@ -129,12 +131,15 @@ async function unir(uid) {
     else {
       const p = perfilNube.data();
       const presupuestos = Object.assign({}, local.presupuestos, p.presupuestos || {});
-      ops.push((b) => b.set(refs.perfil, Object.assign({}, p, { presupuestos, actualizado: Date.now() })));
+      const unirPorId = (a, b) => { const ids = new Set((a || []).map((x) => x.id)); return (a || []).concat((b || []).filter((x) => !ids.has(x.id))); };
+      const tarjetas = unirPorId(p.tarjetas, local.tarjetas);
+      const pagos = unirPorId(p.pagos, local.pagos);
+      ops.push((b) => b.set(refs.perfil, Object.assign({}, p, { presupuestos, tarjetas, pagos, actualizado: Date.now() })));
     }
   }
   await enTandas(ops);
   const subidos = propios ? local.movimientos.filter((m) => !enNube.has(m.id)).length : 0;
-  F.desdeNube({ cuenta: uid, ...(propios ? {} : { movimientos: [], presupuestos: {} }) });
+  F.desdeNube({ cuenta: uid, ...(propios ? {} : { movimientos: [], presupuestos: {}, tarjetas: [], pagos: [] }) });
   if (subidos) F.aviso('Se subieron ' + subidos + ' movimiento(s) de este dispositivo a tu cuenta.');
 }
 
@@ -148,7 +153,8 @@ function escuchar() {
   desuscribir.push(onSnapshot(refs.perfil, (s) => {
     if (!s.exists()) return;
     const p = s.data();
-    F.desdeNube({ presupuestos: p.presupuestos || {}, cotizacion: p.cotizacion || null, ajustes: p.ajustes || { monedaVista: 'UYU' } });
+    F.desdeNube({ presupuestos: p.presupuestos || {}, cotizacion: p.cotizacion || null, ajustes: p.ajustes || { monedaVista: 'UYU' },
+      tarjetas: p.tarjetas || [], pagos: p.pagos || [] });
   }, errorNube));
 }
 function dejarDeEscuchar() { desuscribir.forEach((f) => f()); desuscribir = []; }

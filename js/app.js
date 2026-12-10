@@ -19,7 +19,7 @@
 
   /* ---------- Datos ---------- */
   function vacio() {
-    return { version: 1, movimientos: [], presupuestos: {}, cotizacion: null, ajustes: { monedaVista: 'UYU' } };
+    return { version: 1, movimientos: [], presupuestos: {}, cotizacion: null, ajustes: { monedaVista: 'UYU' }, tarjetas: [], pagos: [] };
   }
   function cargar() {
     try {
@@ -66,22 +66,78 @@
   }
   const monVista = () => (datos.ajustes.monedaVista === 'USD' && cot()) ? 'USD' : 'UYU';
 
+  /* ---------- Tarjetas ---------- */
+  const tarjetas = () => datos.tarjetas || (datos.tarjetas = []);
+  const pagos = () => datos.pagos || (datos.pagos = []);
+  const tarjeta = (id) => tarjetas().find((t) => t.id === id);
+  /** Compra con tarjeta de crédito: no cuenta en el saldo hasta pagar el resumen. */
+  const esCredito = (m) => { const t = m.tipo === 'gasto' && m.medio && tarjeta(m.medio); return !!(t && t.tipo === 'credito'); };
+  const redondo = (v) => Math.round(v * 100) / 100;
+  function sumarMeses(k, n) { const [y, m] = k.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return clave(d.getFullYear(), d.getMonth()); }
+  /** Mes (AAAA-MM) del resumen donde cae una compra hecha en esa fecha. */
+  function resumenDe(fechaISO, t) {
+    const [y, m, d] = fechaISO.split('-').map(Number);
+    return d > t.cierre ? sumarMeses(clave(y, m - 1), 1) : clave(y, m - 1);
+  }
+  const diaEn = (k, dia) => { const [y, m] = k.split('-').map(Number); return iso(new Date(y, m - 1, Math.min(dia, new Date(y, m, 0).getDate()))); };
+  const fechaCierre = (k, t) => diaEn(k, t.cierre);
+  /** El vencimiento es en el mismo mes del cierre si el día es posterior; si no, en el mes siguiente. */
+  const fechaVence = (k, t) => diaEn(t.vence > t.cierre ? k : sumarMeses(k, 1), t.vence);
+  function cuotasDe(m, t) {
+    const n = Math.max(1, Math.min(36, m.cuotas || 1));
+    const base = Math.floor(m.monto * 100 / n) / 100, r0 = resumenDe(m.fecha, t), out = [];
+    for (let i = 0; i < n; i++) out.push({ resumen: sumarMeses(r0, i), monto: i === n - 1 ? redondo(m.monto - base * (n - 1)) : base, moneda: m.moneda, n: i + 1, de: n, mov: m });
+    return out;
+  }
+  /** Todos los resúmenes de una tarjeta de crédito, con lo que hay que pagar y lo pagado, por moneda. */
+  function resumenesDe(t) {
+    const R = {};
+    const get = (k) => R[k] || (R[k] = { clave: k, UYU: 0, USD: 0, pagUYU: 0, pagUSD: 0, items: [], pagos: [] });
+    datos.movimientos.filter((m) => m.tipo === 'gasto' && m.medio === t.id)
+      .forEach((m) => cuotasDe(m, t).forEach((c) => { const r = get(c.resumen); r[c.moneda] = redondo(r[c.moneda] + c.monto); r.items.push(c); }));
+    pagos().filter((p) => p.tarjeta === t.id).forEach((p) => { const r = get(p.resumen); r.pagUYU = redondo(r.pagUYU + (p.UYU || 0)); r.pagUSD = redondo(r.pagUSD + (p.USD || 0)); r.pagos.push(p); });
+    for (const r of Object.values(R)) {
+      r.faltaUYU = Math.max(0, redondo(r.UYU - r.pagUYU)); r.faltaUSD = Math.max(0, redondo(r.USD - r.pagUSD));
+      r.pagado = (r.UYU > 0 || r.USD > 0) && r.faltaUYU === 0 && r.faltaUSD === 0;
+      r.cerrado = hoyISO() > fechaCierre(r.clave, t);
+      r.vence = fechaVence(r.clave, t);
+    }
+    return R;
+  }
+  /** Lo que se debe en total (todas las cuotas sin pagar), por moneda. */
+  function deudaDe(t) {
+    let UYU = 0, USD = 0;
+    Object.values(resumenesDe(t)).forEach((r) => { UYU += r.faltaUYU; USD += r.faltaUSD; });
+    return { UYU: redondo(UYU), USD: redondo(USD) };
+  }
+  const pagoEnPesos = (p) => (p.UYU || 0) + (p.USD || 0) * (p.cot || cot() || 0);
+  const fechaCorta = (f) => new Date(f + 'T12:00').toLocaleDateString('es-UY', { day: 'numeric', month: 'short' });
+  const nombreMes = (k) => { const [y, m] = k.split('-').map(Number); return may(new Date(y, m - 1, 1).toLocaleDateString('es-UY', { month: 'long', year: 'numeric' })); };
+  const diasHasta = (f) => Math.round((new Date(f + 'T12:00') - new Date(hoyISO() + 'T12:00')) / 864e5);
+
   /* ---------- Estado de la vista ---------- */
   const hoy = new Date();
   let anio = hoy.getFullYear(), mes = hoy.getMonth();
   let vista = 'inicio';
   const movsDelMes = (y = anio, m = mes) => datos.movimientos.filter((x) => x.fecha.slice(0, 7) === clave(y, m));
 
-  function totales(lista) {
-    let ing = 0, gas = 0, sinConv = 0;
+  /**
+   * Totales de un mes. El saldo es la plata que entró y salió: las compras con crédito no cuentan,
+   * sí los pagos de resumen hechos ese mes. Por categoría (presupuesto y resumen) cuenta lo que compraste.
+   */
+  function totales(lista, k) {
+    let ing = 0, gas = 0, sinConv = 0, credito = 0, pagado = 0, consumo = 0;
     const porCat = {};
     for (const m of lista) {
       const p = aPesos(m);
       if (p === null) { sinConv++; continue; }
-      if (m.tipo === 'ingreso') ing += p;
-      else { gas += p; porCat[m.categoria] = (porCat[m.categoria] || 0) + p; }
+      if (m.tipo === 'ingreso') { ing += p; continue; }
+      porCat[m.categoria] = (porCat[m.categoria] || 0) + p; consumo += p;
+      if (esCredito(m)) credito += p; else gas += p;
     }
-    return { ing, gas, sinConv, porCat };
+    if (k) pagos().filter((x) => x.fecha.slice(0, 7) === k).forEach((x) => { pagado += pagoEnPesos(x); });
+    gas += pagado;
+    return { ing, gas, sinConv, porCat, credito, pagado, consumo };
   }
 
   /* ---------- Render ---------- */
@@ -98,6 +154,7 @@
     if (vista === 'movimientos') renderMovimientos();
     if (vista === 'presupuesto') renderPresupuesto();
     if (vista === 'resumen') renderResumen();
+    if (vista === 'tarjetas') renderTarjetas();
   }
 
   function renderCotizacion() {
@@ -118,22 +175,29 @@
     return '<li><button class="mov" data-id="' + esc(m.id) + '">' +
       '<span class="ico" aria-hidden="true">' + (ICONO[m.categoria] || '•') + '</span>' +
       '<span class="txt"><span class="cat">' + esc(m.categoria) + '</span>' +
-      '<span class="det">' + esc(fecha) + (m.nota ? ' · ' + esc(m.nota) : '') + '</span></span>' +
+      '<span class="det">' + esc(fecha) + medioTxt(m) + (m.nota ? ' · ' + esc(m.nota) : '') + '</span></span>' +
       '<span class="monto ' + m.tipo + '">' + (signo < 0 ? '−' : '+') + dinero(m.monto, m.moneda).replace('−', '') + '</span>' +
       '</button></li>';
+  }
+  function medioTxt(m) {
+    const t = m.medio && tarjeta(m.medio); if (!t) return '';
+    return ' · 💳 ' + esc(t.nombre) + (t.tipo === 'credito' && m.cuotas > 1 ? ' en ' + m.cuotas + ' cuotas' : '');
   }
   const ordenar = (a, b) => (b.fecha.localeCompare(a.fecha)) || (b.creado || 0) - (a.creado || 0);
 
   function renderInicio() {
     const lista = movsDelMes();
-    const t = totales(lista);
+    const t = totales(lista, clave(anio, mes));
     const mv = monVista();
     $('#saldo-mes').textContent = dinero(enVista(t.ing - t.gas), mv);
     $('#tot-ing').textContent = dinero(enVista(t.ing), mv);
     $('#tot-gas').textContent = dinero(enVista(t.gas), mv);
-    $('#nota-conv').textContent = t.sinConv
-      ? 'Hay ' + t.sinConv + ' movimiento(s) en dólares que no se suman: cargá la cotización.'
-      : (lista.some((m) => m.moneda === 'USD') ? 'Incluye dólares convertidos con la cotización guardada.' : '');
+    const notas = [];
+    if (t.sinConv) notas.push('Hay ' + t.sinConv + ' movimiento(s) en dólares que no se suman: cargá la cotización.');
+    else if (lista.some((m) => m.moneda === 'USD')) notas.push('Incluye dólares convertidos con la cotización guardada.');
+    if (t.credito) notas.push('Compraste ' + dinero(t.credito, 'UYU') + ' con tarjeta de crédito: se descuenta cuando pagás el resumen.');
+    if (t.pagado) notas.push('Los gastos incluyen ' + dinero(t.pagado, 'UYU') + ' de pagos de tarjeta.');
+    $('#nota-conv').textContent = notas.join(' ');
 
     // Alertas de presupuesto
     const al = [];
@@ -142,6 +206,15 @@
       const g = t.porCat[cat] || 0; const p = g / tope;
       if (p >= 1) al.push('<div class="alerta critico" role="alert"><span aria-hidden="true">⛔</span><span>Te pasaste en <b>' + esc(cat) + '</b>: ' + dinero(g, 'UYU') + ' de ' + dinero(tope, 'UYU') + '.</span></div>');
       else if (p >= 0.8) al.push('<div class="alerta aviso"><span aria-hidden="true">⚠️</span><span>Ya usaste el ' + Math.round(p * 100) + ' % de <b>' + esc(cat) + '</b> (' + dinero(g, 'UYU') + ' de ' + dinero(tope, 'UYU') + ').</span></div>');
+    }
+    for (const tj of tarjetas().filter((x) => x.tipo === 'credito')) {
+      for (const r of Object.values(resumenesDe(tj))) {
+        if (!r.cerrado || r.pagado || (!r.faltaUYU && !r.faltaUSD)) continue;
+        const dias = diasHasta(r.vence);
+        const monto = [r.faltaUYU ? dinero(r.faltaUYU, 'UYU') : '', r.faltaUSD ? dinero(r.faltaUSD, 'USD') : ''].filter(Boolean).join(' y ');
+        if (dias < 0) al.push('<div class="alerta critico" role="alert"><span aria-hidden="true">💳</span><span>Venció el resumen de <b>' + esc(tj.nombre) + '</b> el ' + fechaCorta(r.vence) + ': faltan ' + monto + '. <button class="link" data-ir="tarjetas">Ver</button></span></div>');
+        else if (dias <= 5) al.push('<div class="alerta aviso"><span aria-hidden="true">💳</span><span>El resumen de <b>' + esc(tj.nombre) + '</b> vence ' + (dias === 0 ? 'hoy' : dias === 1 ? 'mañana' : 'el ' + fechaCorta(r.vence)) + ': ' + monto + '. <button class="link" data-ir="tarjetas">Ver</button></span></div>');
+      }
     }
     $('#alertas').innerHTML = al.join('');
 
@@ -170,7 +243,7 @@
   }
 
   function renderPresupuesto() {
-    const t = totales(movsDelMes());
+    const t = totales(movsDelMes(), clave(anio, mes));
     $('#lista-pres').innerHTML = '<div class="tarjeta">' + CATEGORIAS.gasto.map(([cat], i) => {
       const tope = datos.presupuestos[cat] || 0;
       const g = t.porCat[cat] || 0;
@@ -188,11 +261,11 @@
 
   function renderResumen() {
     // 1) Gastos del mes por categoría: barras horizontales, un solo tono, ordenadas.
-    const t = totales(movsDelMes());
+    const t = totales(movsDelMes(), clave(anio, mes));
     const filas = Object.entries(t.porCat).sort((a, b) => b[1] - a[1]);
     const max = filas.length ? filas[0][1] : 0;
     $('#graf-cat').innerHTML = filas.length
-      ? filas.map(([c, v]) => '<div class="graf-cat-fila" title="' + esc(c) + ': ' + dinero(v, 'UYU') + ' (' + Math.round(v / t.gas * 100) + ' %)">' +
+      ? filas.map(([c, v]) => '<div class="graf-cat-fila" title="' + esc(c) + ': ' + dinero(v, 'UYU') + ' (' + Math.round(v / t.consumo * 100) + ' %)">' +
           '<span>' + esc(c) + '</span><span class="b"><i style="width:' + (v / max * 100) + '%"></i></span>' +
           '<span class="v">' + dinero(v, 'UYU') + '</span></div>').join('')
       : '<p class="vacio">Sin gastos este mes.</p>';
@@ -201,7 +274,7 @@
     const meses = [];
     for (let i = 5; i >= 0; i--) {
       const d = new Date(anio, mes - i, 1);
-      const tt = totales(movsDelMes(d.getFullYear(), d.getMonth()));
+      const tt = totales(movsDelMes(d.getFullYear(), d.getMonth()), clave(d.getFullYear(), d.getMonth()));
       meses.push({ n: d.toLocaleDateString('es-UY', { month: 'short' }).replace('.', ''), nl: d.toLocaleDateString('es-UY', { month: 'long', year: 'numeric' }), ing: tt.ing, gas: tt.gas });
     }
     const W = 340, H = 190, pl = 40, pb = 22, pt = 8;
@@ -253,6 +326,140 @@
       'H' + (x + w - r) + 'Q' + (x + w) + ',' + yTop + ' ' + (x + w) + ',' + (yTop + r) + 'V' + (yTop + h) + 'Z';
   }
 
+  /* ---------- Vista Tarjetas ---------- */
+  const montos = (uyu, usd) => [uyu ? dinero(uyu, 'UYU') : '', usd ? dinero(usd, 'USD') : ''].filter(Boolean).join(' + ') || dinero(0, 'UYU');
+  function bloqueResumen(r, t, titulo, conPago) {
+    const estado = r.pagado ? '<span class="chip ok">Pagado</span>'
+      : r.cerrado ? (diasHasta(r.vence) < 0 ? '<span class="chip mal">Vencido</span>' : '<span class="chip alto">A pagar</span>')
+      : '<span class="chip">Abierto</span>';
+    const pend = (r.pagUYU || r.pagUSD) && !r.pagado ? '<p class="nota">Pagaste ' + montos(r.pagUYU, r.pagUSD) + '. Faltan ' + montos(r.faltaUYU, r.faltaUSD) + '.</p>' : '';
+    const items = r.items.slice().sort((a, b) => b.mov.fecha.localeCompare(a.mov.fecha)).map((c) =>
+      '<li><span>' + fechaCorta(c.mov.fecha) + ' · ' + esc(c.mov.categoria) + (c.mov.nota ? ' · ' + esc(c.mov.nota) : '') +
+      (c.de > 1 ? ' <small>(cuota ' + c.n + ' de ' + c.de + ')</small>' : '') + '</span><b>' + dinero(c.monto, c.moneda) + '</b></li>').join('');
+    return '<div class="resumen-tj">' +
+      '<div class="fila-tit"><h4>' + titulo + ' · ' + esc(nombreMes(r.clave)) + '</h4>' + estado + '</div>' +
+      '<p class="monto-res">' + montos(r.UYU, r.USD) + '</p>' +
+      '<p class="nota">Cierra el ' + fechaCorta(fechaCierre(r.clave, t)) + ' · vence el ' + fechaCorta(r.vence) + '</p>' + pend +
+      (conPago && !r.pagado && (r.UYU || r.USD) ? '<button class="btn chico" data-pagar="' + esc(t.id) + '|' + r.clave + '">Pagué el resumen</button>' : '') +
+      (items ? '<details><summary>Ver ' + r.items.length + ' compra(s)</summary><ul class="items-res">' + items + '</ul></details>' : '') +
+      '</div>';
+  }
+  function renderTarjetas() {
+    const lista = tarjetas();
+    if (!lista.length) {
+      $('#lista-tarj').innerHTML = '<div class="tarjeta"><p class="vacio">Todavía no cargaste tarjetas. Agregá tus tarjetas de crédito y de débito, y después elegí con cuál pagaste cada gasto.</p></div>';
+      return;
+    }
+    const k = clave(anio, mes);
+    $('#lista-tarj').innerHTML = lista.map((t) => {
+      const cab = '<div class="fila-tit"><h3>💳 ' + esc(t.nombre) + ' <small class="tipo-tj">' + (t.tipo === 'credito' ? 'Crédito' : 'Débito') + '</small></h3>' +
+        '<button class="link" data-editar-tarj="' + esc(t.id) + '">Editar</button></div>';
+      if (t.tipo === 'debito') {
+        const del = movsDelMes().filter((m) => m.tipo === 'gasto' && m.medio === t.id);
+        let u = 0, d = 0; del.forEach((m) => { if (m.moneda === 'USD') d += m.monto; else u += m.monto; });
+        return '<div class="tarjeta">' + cab + '<p class="nota">Gastos de ' + esc(nombreMes(k)) + ': <b>' + montos(redondo(u), redondo(d)) + '</b> en ' + del.length + ' compra(s). Se descuentan del saldo al momento.</p></div>';
+      }
+      const R = resumenesDe(t);
+      const actual = resumenDe(hoyISO(), t);
+      // Resúmenes cerrados con saldo pendiente, el actual y los próximos (cuotas).
+      const pendientes = Object.values(R).filter((r) => r.clave < actual && !r.pagado && (r.UYU || r.USD)).sort((a, b) => a.clave.localeCompare(b.clave));
+      const ultimoCerrado = R[sumarMeses(actual, -1)];
+      const abierto = R[actual] || { clave: actual, UYU: 0, USD: 0, pagUYU: 0, pagUSD: 0, faltaUYU: 0, faltaUSD: 0, items: [], pagado: false, cerrado: false, vence: fechaVence(actual, t) };
+      const futuros = Object.values(R).filter((r) => r.clave > actual).sort((a, b) => a.clave.localeCompare(b.clave));
+      let lim = '';
+      if (t.limite) {
+        const deuda = deudaDe(t);
+        const c = cot();
+        const usado = t.limiteMoneda === 'USD' ? deuda.USD + (c ? deuda.UYU / c : 0) : deuda.UYU + (c ? deuda.USD * c : 0);
+        const p = Math.min(1, usado / t.limite);
+        lim = '<p class="nota">Disponible: <b>' + dinero(Math.max(0, t.limite - usado), t.limiteMoneda) + '</b> de ' + dinero(t.limite, t.limiteMoneda) +
+          (deuda.UYU && deuda.USD && !c ? ' (cargá la cotización para sumar las dos monedas)' : '') + '</p>' +
+          '<div class="barra" role="progressbar" aria-label="Límite usado" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(p * 100) + '"><i class="' + (p >= 1 ? 'pasado' : p >= 0.8 ? 'alto' : '') + '" style="width:' + (p * 100) + '%"></i></div>';
+      }
+      let html = '<div class="tarjeta">' + cab + lim;
+      pendientes.forEach((r) => { html += bloqueResumen(r, t, 'Resumen', true); });
+      if (!pendientes.length && ultimoCerrado && ultimoCerrado.pagado) html += bloqueResumen(ultimoCerrado, t, 'Último resumen', false);
+      html += bloqueResumen(abierto, t, 'Resumen actual', abierto.cerrado);
+      if (futuros.length) html += '<details class="futuros"><summary>Cuotas de los próximos meses</summary><ul class="items-res">' +
+        futuros.map((r) => '<li><span>' + esc(nombreMes(r.clave)) + '</span><b>' + montos(r.UYU, r.USD) + '</b></li>').join('') + '</ul></details>';
+      return html + '</div>';
+    }).join('');
+  }
+
+  /* ---------- Formulario de tarjeta ---------- */
+  const dlgTj = $('#dlg-tarj'), formTj = $('#form-tarj');
+  let editTj = null;
+  function ajustarTipoTj() {
+    const cred = formTj.tipo.value === 'credito';
+    $('#campos-credito').hidden = !cred; $('#nota-debito').hidden = cred;
+  }
+  function abrirTarjeta(t) {
+    editTj = t || null;
+    $('#dlg-tarj-tit').textContent = t ? 'Editar tarjeta' : 'Nueva tarjeta';
+    formTj.nombre.value = t ? t.nombre : '';
+    formTj.tipo.value = t ? t.tipo : 'credito';
+    formTj.cierre.value = t && t.cierre ? t.cierre : 25;
+    formTj.vence.value = t && t.vence ? t.vence : 10;
+    formTj.limite.value = t && t.limite ? t.limite : '';
+    formTj.limiteMoneda.value = t && t.limiteMoneda ? t.limiteMoneda : 'UYU';
+    $('#tarj-borrar').hidden = !t;
+    ajustarTipoTj(); dlgTj.showModal();
+  }
+  formTj.addEventListener('change', (e) => { if (e.target.name === 'tipo') ajustarTipoTj(); });
+  formTj.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const nombre = formTj.nombre.value.trim(); if (!nombre) { formTj.nombre.focus(); return; }
+    const dia = (v, def) => Math.max(1, Math.min(31, parseInt(v, 10) || def));
+    const t = { id: editTj ? editTj.id : uid(), nombre, tipo: formTj.tipo.value };
+    if (t.tipo === 'credito') {
+      t.cierre = dia(formTj.cierre.value, 25); t.vence = dia(formTj.vence.value, 10);
+      const l = parseFloat(formTj.limite.value); if (l > 0) { t.limite = Math.round(l); t.limiteMoneda = formTj.limiteMoneda.value; }
+    }
+    if (editTj) datos.tarjetas = tarjetas().map((x) => x.id === t.id ? t : x); else tarjetas().push(t);
+    guardar(); nube('perfil'); dlgTj.close(); aviso(editTj ? 'Tarjeta actualizada' : 'Tarjeta agregada'); render();
+  });
+  $('#tarj-cancelar').addEventListener('click', () => dlgTj.close());
+  $('#tarj-borrar').addEventListener('click', () => {
+    if (!editTj) return;
+    const usos = datos.movimientos.filter((m) => m.medio === editTj.id).length;
+    if (usos) { aviso('No se puede borrar: tiene ' + usos + ' gasto(s) cargados. Cambiales el medio de pago primero.'); return; }
+    if (!confirm('¿Borrar la tarjeta ' + editTj.nombre + '?')) return;
+    datos.tarjetas = tarjetas().filter((x) => x.id !== editTj.id);
+    datos.pagos = pagos().filter((p) => p.tarjeta !== editTj.id);
+    guardar(); nube('perfil'); dlgTj.close(); aviso('Tarjeta borrada'); render();
+  });
+  $('#tarj-nueva').addEventListener('click', () => abrirTarjeta());
+
+  /* ---------- Pago de resumen ---------- */
+  const dlgPago = $('#dlg-pago'), formPago = $('#form-pago');
+  let pagando = null;
+  function abrirPago(tid, k) {
+    const t = tarjeta(tid); if (!t) return;
+    const r = resumenesDe(t)[k]; if (!r) return;
+    pagando = { t, r };
+    $('#pago-info').textContent = t.nombre + ' · resumen de ' + nombreMes(k) + ' · a pagar: ' + montos(r.faltaUYU, r.faltaUSD) + ' · vence el ' + fechaCorta(r.vence);
+    formPago.UYU.value = r.faltaUYU || ''; formPago.USD.value = r.faltaUSD || '';
+    formPago.fecha.value = hoyISO();
+    dlgPago.showModal();
+  }
+  formPago.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const num = (v) => Math.max(0, redondo(parseFloat(String(v).replace(',', '.')) || 0));
+    const p = { id: uid(), tarjeta: pagando.t.id, resumen: pagando.r.clave, fecha: formPago.fecha.value || hoyISO(), UYU: num(formPago.UYU.value), USD: num(formPago.USD.value) };
+    if (!p.UYU && !p.USD) { formPago.UYU.focus(); return; }
+    if (p.USD) p.cot = cot() || null;
+    pagos().push(p);
+    guardar(); nube('perfil'); dlgPago.close(); aviso('Pago guardado'); render();
+    if (p.USD && !cot()) aviso('Pago guardado. Cargá la cotización para sumar los dólares al saldo.');
+  });
+  $('#pago-cancelar').addEventListener('click', () => dlgPago.close());
+  document.addEventListener('click', (e) => {
+    const pg = e.target.closest('[data-pagar]');
+    if (pg) { const [tid, k] = pg.dataset.pagar.split('|'); abrirPago(tid, k); }
+    const ed = e.target.closest('[data-editar-tarj]');
+    if (ed) abrirTarjeta(tarjeta(ed.dataset.editarTarj));
+  });
+
   /* ---------- Formulario ---------- */
   const dlg = $('#dlg-mov'), form = $('#form-mov');
   let editando = null;
@@ -270,11 +477,32 @@
     const enMes = clave(anio, mes) === hoyISO().slice(0, 7) ? hoyISO() : clave(anio, mes) + '-01';
     form.fecha.value = m ? m.fecha : enMes;
     form.nota.value = m ? (m.nota || '') : '';
+    llenarMedios(m ? (m.medio || '') : (datos.ultimoMedio || ''));
+    form.cuotas.value = m && m.cuotas ? m.cuotas : 1;
+    ajustarMedio();
     $('#mov-borrar').hidden = !m;
     dlg.showModal();
     setTimeout(() => form.monto.focus(), 50);
   }
-  form.addEventListener('change', (e) => { if (e.target.name === 'tipo') llenarCategorias(e.target.value); });
+  function llenarMedios(sel) {
+    const ops = ['<option value="">Efectivo o cuenta</option>'].concat(tarjetas().map((t) =>
+      '<option value="' + esc(t.id) + '">💳 ' + esc(t.nombre) + (t.tipo === 'credito' ? ' (crédito)' : ' (débito)') + '</option>'));
+    form.medio.innerHTML = ops.join('');
+    form.medio.value = tarjeta(sel) ? sel : '';
+  }
+  /** El medio de pago solo aplica a gastos; las cuotas solo a tarjetas de crédito. */
+  function ajustarMedio() {
+    const gasto = form.tipo.value === 'gasto';
+    $('#fila-medio').hidden = !gasto || !tarjetas().length;
+    const t = tarjeta(form.medio.value);
+    $('#campo-cuotas').hidden = !(gasto && t && t.tipo === 'credito');
+    $('#nota-medio').textContent = gasto && t && t.tipo === 'credito'
+      ? 'Va al resumen de ' + t.nombre + '. Se descuenta del saldo cuando lo pagás.' : '';
+  }
+  form.addEventListener('change', (e) => {
+    if (e.target.name === 'tipo') llenarCategorias(e.target.value);
+    if (e.target.name === 'tipo' || e.target.name === 'medio') ajustarMedio();
+  });
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const monto = parseFloat(String(form.monto.value).replace(',', '.'));
@@ -284,6 +512,12 @@
       tipo: form.tipo.value, monto: Math.round(monto * 100) / 100, moneda: form.moneda.value,
       categoria: form.categoria.value, fecha: form.fecha.value || hoyISO(), nota: form.nota.value.trim()
     };
+    if (mov.tipo === 'gasto' && tarjeta(form.medio.value)) {
+      mov.medio = form.medio.value;
+      const t = tarjeta(mov.medio);
+      if (t.tipo === 'credito') mov.cuotas = Math.max(1, Math.min(36, parseInt(form.cuotas.value, 10) || 1));
+      datos.ultimoMedio = mov.medio;
+    } else if (mov.tipo === 'gasto') datos.ultimoMedio = '';
     // Los dólares guardan la cotización del día en que se anotan, para que el historial no cambie.
     if (mov.moneda === 'USD') mov.cot = (editando && editando.moneda === 'USD' && editando.cot) || cot() || null;
     if (editando) datos.movimientos = datos.movimientos.map((x) => x.id === mov.id ? mov : x);

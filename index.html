@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="img/icono.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/icono-192.png">
-  <link rel="stylesheet" href="css/app.css?v=2">
+  <link rel="stylesheet" href="css/app.css?v=3">
 </head>
 <body>
   <header class="barra-sup">
@@ -97,6 +97,11 @@
         <details class="tabla-det"><summary>Ver como tabla</summary><div id="tabla-meses"></div></details>
       </div>
     </section>
+    <!-- TARJETAS -->
+    <section id="v-tarjetas" class="vista" hidden aria-labelledby="t-tarj">
+      <div class="fila-tit"><h2 id="t-tarj">Tarjetas</h2><button class="btn chico" id="tarj-nueva">+ Agregar tarjeta</button></div>
+      <div id="lista-tarj"></div>
+    </section>
   </main>
 
   <button class="fab" id="btn-nuevo" aria-label="Agregar movimiento">+</button>
@@ -105,6 +110,7 @@
     <button data-ir="inicio" class="activa"><span aria-hidden="true">⌂</span>Inicio</button>
     <button data-ir="movimientos"><span aria-hidden="true">☰</span>Movimientos</button>
     <button data-ir="presupuesto"><span aria-hidden="true">◎</span>Presupuesto</button>
+    <button data-ir="tarjetas"><span aria-hidden="true">▭</span>Tarjetas</button>
     <button data-ir="resumen"><span aria-hidden="true">▥</span>Resumen</button>
   </nav>
 
@@ -127,6 +133,15 @@
       <label class="campo">Categoría
         <select name="categoria" required></select>
       </label>
+      <div class="fila" id="fila-medio" hidden>
+        <label class="campo crece">Medio de pago
+          <select name="medio"></select>
+        </label>
+        <label class="campo cuotas" id="campo-cuotas" hidden>Cuotas
+          <input type="number" name="cuotas" inputmode="numeric" min="1" max="36" step="1" value="1">
+        </label>
+      </div>
+      <p class="nota nota-medio" id="nota-medio"></p>
       <label class="campo">Fecha
         <input type="date" name="fecha" required>
       </label>
@@ -138,6 +153,71 @@
         <span class="crece"></span>
         <button type="button" class="btn sec" value="cancel" id="mov-cancelar">Cancelar</button>
         <button type="submit" class="btn" value="ok">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Tarjeta -->
+  <dialog id="dlg-tarj" aria-labelledby="dlg-tarj-tit">
+    <form method="dialog" id="form-tarj">
+      <h2 id="dlg-tarj-tit">Nueva tarjeta</h2>
+      <label class="campo">Nombre
+        <input type="text" name="nombre" maxlength="30" required placeholder="Ej.: Visa BROU, OCA, Débito Itaú">
+      </label>
+      <div class="segmento" role="radiogroup" aria-label="Tipo de tarjeta">
+        <label><input type="radio" name="tipo" value="credito" checked><span>Crédito</span></label>
+        <label><input type="radio" name="tipo" value="debito"><span>Débito</span></label>
+      </div>
+      <div id="campos-credito">
+        <div class="fila">
+          <label class="campo crece">Día de cierre
+            <input type="number" name="cierre" inputmode="numeric" min="1" max="31" value="25">
+          </label>
+          <label class="campo crece">Día de vencimiento
+            <input type="number" name="vence" inputmode="numeric" min="1" max="31" value="10">
+          </label>
+        </div>
+        <div class="fila">
+          <label class="campo crece">Límite (opcional)
+            <input type="number" name="limite" inputmode="decimal" min="0" step="1">
+          </label>
+          <label class="campo">Moneda del límite
+            <select name="limiteMoneda"><option value="UYU">$ (pesos)</option><option value="USD">US$ (dólares)</option></select>
+          </label>
+        </div>
+        <p class="nota">Los días los encontrás en el resumen de la tarjeta. Si el vencimiento es un día menor al cierre, se entiende que vence el mes siguiente.</p>
+      </div>
+      <p class="nota" id="nota-debito" hidden>Lo que pagás con débito se descuenta del saldo al momento, como el efectivo.</p>
+      <div class="acciones">
+        <button type="button" class="btn peligro" id="tarj-borrar" hidden>Borrar</button>
+        <span class="crece"></span>
+        <button type="button" class="btn sec" id="tarj-cancelar">Cancelar</button>
+        <button type="submit" class="btn">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Pago de resumen -->
+  <dialog id="dlg-pago" aria-labelledby="dlg-pago-tit">
+    <form method="dialog" id="form-pago">
+      <h2 id="dlg-pago-tit">Pagué el resumen</h2>
+      <p class="nota" id="pago-info"></p>
+      <div class="fila">
+        <label class="campo crece">Pagué en pesos
+          <input type="number" name="UYU" inputmode="decimal" min="0" step="0.01">
+        </label>
+        <label class="campo crece">Pagué en dólares
+          <input type="number" name="USD" inputmode="decimal" min="0" step="0.01">
+        </label>
+      </div>
+      <label class="campo">Fecha del pago
+        <input type="date" name="fecha" required>
+      </label>
+      <p class="nota">Si pagaste solo una parte, cambiá los montos. El pago se descuenta del saldo del mes en que pagaste.</p>
+      <div class="acciones">
+        <span class="crece"></span>
+        <button type="button" class="btn sec" id="pago-cancelar">Cancelar</button>
+        <button type="submit" class="btn">Guardar pago</button>
       </div>
     </form>
   </dialog>
@@ -167,8 +247,8 @@
 
   <div class="toast" id="aviso" role="status" aria-live="polite"></div>
 
-  <script src="js/app.js?v=2"></script>
-  <script src="js/firebase-config.js?v=2"></script>
-  <script type="module" src="js/nube.js?v=2"></script>
+  <script src="js/app.js?v=3"></script>
+  <script src="js/firebase-config.js?v=3"></script>
+  <script type="module" src="js/nube.js?v=3"></script>
 </body>
 </html>
