@@ -30,6 +30,8 @@
   }
   let datos = cargar();
   function guardar() { localStorage.setItem(CLAVE, JSON.stringify(datos)); }
+  /** Avisa a la nube (si hay sesión) qué cambió: 'mov', 'borrar', 'perfil' o 'todo'. */
+  function nube(tipo, dato) { if (window.Nube && window.Nube.cambio) window.Nube.cambio(tipo, dato); }
 
   /* ---------- Utilidades ---------- */
   const $ = (s) => document.querySelector(s);
@@ -286,7 +288,8 @@
     if (mov.moneda === 'USD') mov.cot = (editando && editando.moneda === 'USD' && editando.cot) || cot() || null;
     if (editando) datos.movimientos = datos.movimientos.map((x) => x.id === mov.id ? mov : x);
     else datos.movimientos.push(mov);
-    guardar(); dlg.close();
+    mov.editado = Date.now();
+    guardar(); nube('mov', mov); dlg.close();
     const [y, m] = mov.fecha.split('-').map(Number); anio = y; mes = m - 1;
     aviso(editando ? 'Movimiento actualizado' : 'Movimiento guardado');
     if (mov.moneda === 'USD' && !cot()) aviso('Guardado. Cargá la cotización para sumar los dólares.');
@@ -296,7 +299,8 @@
   $('#mov-borrar').addEventListener('click', () => {
     if (!editando || !confirm('¿Borrar este movimiento?')) return;
     datos.movimientos = datos.movimientos.filter((x) => x.id !== editando.id);
-    guardar(); dlg.close(); aviso('Movimiento borrado'); render();
+    const id = editando.id;
+    guardar(); nube('borrar', id); dlg.close(); aviso('Movimiento borrado'); render();
   });
   document.addEventListener('click', (e) => {
     const b = e.target.closest('.mov');
@@ -315,7 +319,7 @@
     const i = e.target.closest('input[data-cat]'); if (!i) return;
     const v = Math.max(0, Math.round(parseFloat(i.value) || 0));
     if (v) datos.presupuestos[i.dataset.cat] = v; else delete datos.presupuestos[i.dataset.cat];
-    guardar(); renderPresupuesto(); aviso('Tope guardado');
+    guardar(); nube('perfil'); renderPresupuesto(); aviso('Tope guardado');
   });
 
   /* ---------- Cotización del dólar ---------- */
@@ -327,7 +331,7 @@
       const venta = Number(j.venta);
       if (!(venta > 0)) throw new Error('sin dato');
       datos.cotizacion = { valor: venta, compra: Number(j.compra) || null, fecha: Date.now(), fuente: 'DolarApi' };
-      guardar(); render();
+      guardar(); nube('perfil'); render();
       if (!silencioso) aviso('Cotización actualizada');
     } catch (e) {
       if (!silencioso) aviso('No se pudo traer la cotización. Podés cargarla a mano.');
@@ -341,14 +345,14 @@
     const n = parseFloat(v.replace(/\./g, '').replace(',', '.'));
     if (!(n > 0)) { aviso('Ese valor no es válido'); return; }
     datos.cotizacion = { valor: n, fecha: Date.now(), fuente: 'manual' };
-    guardar(); render(); aviso('Cotización guardada');
+    guardar(); nube('perfil'); render(); aviso('Cotización guardada');
   });
 
   /* ---------- Ajustes y respaldo ---------- */
   const dlgAj = $('#dlg-aj');
   $('#btn-ajustes').addEventListener('click', () => { $('#aj-moneda').value = datos.ajustes.monedaVista; dlgAj.showModal(); });
   $('#aj-moneda').addEventListener('change', (e) => {
-    datos.ajustes.monedaVista = e.target.value; guardar(); render();
+    datos.ajustes.monedaVista = e.target.value; guardar(); nube('perfil'); render();
     if (e.target.value === 'USD' && !cot()) aviso('Cargá la cotización para ver los totales en dólares.');
   });
   $('#aj-exportar').addEventListener('click', () => {
@@ -364,14 +368,32 @@
       const d = JSON.parse(await f.text());
       if (!d || !Array.isArray(d.movimientos)) throw new Error('formato');
       if (!confirm('Esto reemplaza los datos actuales por los del respaldo. ¿Seguir?')) return;
-      datos = Object.assign(vacio(), d); guardar(); render(); aviso('Respaldo cargado');
+      const cuenta = datos.cuenta;
+      datos = Object.assign(vacio(), d, { cuenta }); guardar(); nube('todo'); render(); aviso('Respaldo cargado');
     } catch (err) { aviso('Ese archivo no es un respaldo válido'); }
     e.target.value = '';
   });
   $('#aj-borrar').addEventListener('click', () => {
-    if (!confirm('¿Borrar todos los movimientos, topes y la cotización de este dispositivo? No se puede deshacer.')) return;
-    datos = vacio(); guardar(); dlgAj.close(); render(); aviso('Datos borrados');
+    const enCuenta = window.Nube && window.Nube.conectado && window.Nube.conectado();
+    if (!confirm(enCuenta ? '¿Borrar todos los movimientos, topes y la cotización, en este dispositivo y en tu cuenta? No se puede deshacer.'
+      : '¿Borrar todos los movimientos, topes y la cotización de este dispositivo? No se puede deshacer.')) return;
+    const cuenta = datos.cuenta;
+    datos = vacio(); datos.cuenta = cuenta; guardar(); nube('todo'); dlgAj.close(); render(); aviso('Datos borrados');
   });
+
+  /* ---------- Puente con la nube (js/nube.js) ---------- */
+  window.Finanzas = {
+    datos: () => datos,
+    /** La nube manda datos nuevos: se guardan en el dispositivo y se redibuja, sin volver a subirlos. */
+    desdeNube(parcial) {
+      datos = Object.assign(datos, parcial);
+      guardar();
+      if (!(dlg.open && editando)) render();
+    },
+    /** Al salir de la cuenta: se limpia el dispositivo. */
+    limpiar() { datos = vacio(); guardar(); render(); },
+    aviso, render
+  };
 
   /* ---------- Arranque ---------- */
   render();

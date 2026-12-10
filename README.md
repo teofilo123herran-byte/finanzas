@@ -12,11 +12,31 @@ App web de finanzas personales que se instala en el celular y la compu, en pesos
 - **Respaldo**: descargar y volver a cargar todos los datos en un archivo.
 - Funciona sin conexión una vez abierta.
 
-Por ahora los datos se guardan **solo en el dispositivo** (en el navegador). Si borrás los datos del navegador, se pierden: descargá un respaldo cada tanto.
+Sin cuenta, los datos se guardan **solo en el dispositivo** (en el navegador): descargá un respaldo cada tanto. Con cuenta de Google, se guardan en la nube (ver abajo).
+
+## Cuentas y nube (etapa 2)
+
+Con la nube activada, cada persona entra con su cuenta de Google y ve sus datos en todos sus dispositivos. Cada uno ve **solo lo suyo**: lo garantizan las reglas de `firestore.rules`.
+
+- La primera vez que entrás en un dispositivo, lo que ya tenías anotado ahí se sube a tu cuenta.
+- Si te quedás sin internet, seguís anotando y se sube solo cuando vuelve la conexión.
+- Al salir de la cuenta, los datos se borran de ese dispositivo (siguen en la nube).
+- Mientras `js/firebase-config.js` quede en `null`, la app funciona como en la etapa 1, todo en el dispositivo.
+
+### Cómo crear el proyecto de Firebase (una sola vez, plan gratis)
+
+1. Entrá a <https://console.firebase.google.com> con tu cuenta de Google → **Crear un proyecto** → nombre: `mis-finanzas`. Google Analytics no hace falta.
+2. En la página del proyecto tocá el ícono **`</>`** (app web) → apodo `Mis Finanzas` → **Registrar app**. Te muestra un bloque `firebaseConfig = { ... }`: **copialo** (no es secreto).
+3. Menú **Compilación → Authentication** → **Comenzar** → pestaña **Método de acceso** → **Google** → **Habilitar**, elegí tu correo de asistencia → **Guardar**.
+4. En **Authentication → Configuración → Dominios autorizados** → **Agregar dominio** → `teofilo123herran-byte.github.io`.
+5. Menú **Compilación → Firestore Database** → **Crear base de datos** → ubicación `southamerica-east1 (São Paulo)` → **modo de producción** → **Crear**.
+6. En Firestore, pestaña **Reglas**: borrá lo que haya, pegá el contenido de `firestore.rules` y tocá **Publicar**.
+7. Pegá el `firebaseConfig` en `js/firebase-config.js` en lugar de `null` (o pasáselo a Claude para que lo haga).
+
+El plan gratis (Spark) alcanza de sobra para uso personal y de amigos: 50.000 lecturas y 20.000 escrituras por día, y 1 GB guardado.
 
 ## Etapas siguientes
 
-2. **Cuentas y nube (Firebase de Google):** entrar con Google y ver los mismos datos en el celular y la compu.
 3. **Metas de ahorro, gastos fijos** con aviso antes del vencimiento, y **tarjeta de crédito** (cuotas y cierre).
 4. **Gastos compartidos:** dividir gastos con otras personas y ver quién le debe a quién.
 
@@ -38,6 +58,9 @@ GitHub Pages gratis solo publica repositorios **públicos**. Los datos de cada p
 
 - `index.html`: la página.
 - `css/app.css`: estilos (modo claro y oscuro).
-- `js/app.js`: toda la lógica; los datos se guardan en `localStorage` con la clave `finanzas.v1`.
+- `js/app.js`: la lógica de la app; los datos se guardan en `localStorage` con la clave `finanzas.v1`.
+- `js/nube.js`: cuenta de Google y sincronización con Firestore (`usuarios/{uid}` y `usuarios/{uid}/movimientos`).
+- `js/firebase-config.js`: la configuración del proyecto de Firebase.
+- `firestore.rules`: reglas de seguridad (cada persona solo accede a lo suyo).
 - `sw.js` y `manifest.webmanifest`: lo que permite instalarla y abrirla sin conexión.
 - `img/`: íconos.

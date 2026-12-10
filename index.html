@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="img/icono.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/icono-192.png">
-  <link rel="stylesheet" href="css/app.css?v=1">
+  <link rel="stylesheet" href="css/app.css?v=2">
 </head>
 <body>
   <header class="barra-sup">
@@ -18,7 +18,7 @@
       <h1 id="titulo-mes">Mes</h1>
       <button class="icono-btn" id="mes-sig" aria-label="Mes siguiente">›</button>
     </div>
-    <button class="icono-btn" id="btn-ajustes" aria-label="Ajustes y respaldo">⚙︎</button>
+    <button class="icono-btn" id="btn-ajustes" aria-label="Cuenta, ajustes y respaldo"><span id="avatar" aria-hidden="true">⚙︎</span></button>
   </header>
 
   <main id="contenido">
@@ -45,6 +45,11 @@
           <button class="btn chico" id="cotiz-actualizar">Actualizar</button>
           <button class="btn chico sec" id="cotiz-manual">A mano</button>
         </div>
+      </div>
+
+      <div class="tarjeta banner" id="banner-nube" hidden>
+        <p>Entrá con tu cuenta de Google para tener tus datos en el celular y en la compu.</p>
+        <button class="btn google" id="banner-entrar">Entrar con Google</button>
       </div>
 
       <div id="alertas"></div>
@@ -140,8 +145,13 @@
   <!-- Ajustes -->
   <dialog id="dlg-aj" aria-labelledby="dlg-aj-tit">
     <form method="dialog">
-      <h2 id="dlg-aj-tit">Ajustes y respaldo</h2>
-      <p class="nota">Por ahora tus datos se guardan solo en este dispositivo. En la próxima etapa se van a sincronizar con tu cuenta de Google.</p>
+      <h2 id="dlg-aj-tit">Cuenta y ajustes</h2>
+      <div class="cuenta" id="cuenta">
+        <p class="etq">Cuenta</p>
+        <p id="cuenta-estado">Tus datos se guardan solo en este dispositivo.</p>
+        <button type="button" class="btn google" id="cuenta-entrar" hidden>Entrar con Google</button>
+        <button type="button" class="btn sec" id="cuenta-salir" hidden>Salir de la cuenta</button>
+      </div>
       <label class="campo">Mostrar totales en
         <select id="aj-moneda"><option value="UYU">Pesos ($)</option><option value="USD">Dólares (US$)</option></select>
       </label>
@@ -157,6 +167,8 @@
 
   <div class="toast" id="aviso" role="status" aria-live="polite"></div>
 
-  <script src="js/app.js?v=1"></script>
+  <script src="js/app.js?v=2"></script>
+  <script src="js/firebase-config.js?v=2"></script>
+  <script type="module" src="js/nube.js?v=2"></script>
 </body>
 </html>
