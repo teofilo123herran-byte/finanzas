@@ -302,3 +302,4 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .emoji[aria-pressed="true"] { border-color: var(--marca); background: var(--fondo); }
 .subir { align-self: flex-end; margin-bottom: .75rem; white-space: nowrap; }
 .acciones .crece { flex: 1; }
+.nota b.neg { color: var(--critico); }

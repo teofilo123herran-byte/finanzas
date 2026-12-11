@@ -482,7 +482,9 @@
         const c = cot();
         const usado = t.limiteMoneda === 'USD' ? deuda.USD + (c ? deuda.UYU / c : 0) : deuda.UYU + (c ? deuda.USD * c : 0);
         const p = Math.min(1, usado / t.limite);
-        lim = '<p class="nota">Disponible: <b>' + dinero(Math.max(0, t.limite - usado), t.limiteMoneda) + '</b> de ' + dinero(t.limite, t.limiteMoneda) +
+        const disp = t.limite - usado;
+        lim = '<p class="nota">Disponible: <b' + (disp < 0 ? ' class="neg"' : '') + '>' + dinero(disp, t.limiteMoneda) + '</b> de ' + dinero(t.limite, t.limiteMoneda) +
+          (disp < 0 ? ' · te pasaste del límite' : '') +
           (deuda.UYU && deuda.USD && !c ? ' (cargá la cotización para sumar las dos monedas)' : '') + '</p>' +
           '<div class="barra" role="progressbar" aria-label="Límite usado" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.round(p * 100) + '"><i class="' + (p >= 1 ? 'pasado' : p >= 0.8 ? 'alto' : '') + '" style="width:' + (p * 100) + '%"></i></div>';
       }
