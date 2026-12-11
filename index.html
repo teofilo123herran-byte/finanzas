@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="img/icono.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/icono-192.png">
-  <link rel="stylesheet" href="css/app.css?v=11">
+  <link rel="stylesheet" href="css/app.css?v=12">
 </head>
 <body>
   <header class="barra-sup">
@@ -159,6 +159,9 @@
         </label>
         <label class="campo cuotas" id="campo-cuotas" hidden>Cuotas
           <input type="number" name="cuotas" inputmode="numeric" min="1" max="36" step="1" value="1">
+        </label>
+        <label class="campo cuotas" id="campo-pagas" hidden>Ya pagadas
+          <input type="number" name="pagas" inputmode="numeric" min="0" max="36" step="1" placeholder="Auto">
         </label>
       </div>
       <p class="nota nota-medio" id="nota-medio"></p>
@@ -397,8 +400,8 @@
 
   <div class="toast" id="aviso" role="status" aria-live="polite"></div>
 
-  <script src="js/app.js?v=11"></script>
-  <script src="js/firebase-config.js?v=11"></script>
-  <script type="module" src="js/nube.js?v=11"></script>
+  <script src="js/app.js?v=12"></script>
+  <script src="js/firebase-config.js?v=12"></script>
+  <script type="module" src="js/nube.js?v=12"></script>
 </body>
 </html>

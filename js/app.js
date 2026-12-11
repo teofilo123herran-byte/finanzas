@@ -90,18 +90,22 @@
     for (let i = 0; i < n; i++) out.push({ resumen: sumarMeses(r0, i), monto: i === n - 1 ? redondo(m.monto - base * (n - 1)) : base, moneda: m.moneda, n: i + 1, de: n, mov: m });
     return out;
   }
+  /** Cuotas que se pagaron antes de cargar la compra. Si no se indicó a mano, las de resúmenes que ya habían cerrado el día que se anotó. */
+  function cuotasPagasAuto(m, t) {
+    const cargada = iso(new Date(m.creado || m.editado || Date.now()));
+    return cuotasDe(m, t).filter((c) => c.de > 1 && fechaCierre(c.resumen, t) <= cargada).length;
+  }
+  const cuotasPagas = (m, t) => Number.isInteger(m.cuotasPagas) ? Math.min(m.cuotasPagas, m.cuotas || 1) : cuotasPagasAuto(m, t);
   /** Todos los resúmenes de una tarjeta de crédito, con lo que hay que pagar y lo pagado, por moneda. */
   function resumenesDe(t) {
     const R = {};
     const get = (k) => R[k] || (R[k] = { clave: k, UYU: 0, USD: 0, pagUYU: 0, pagUSD: 0, items: [], pagos: [] });
     datos.movimientos.filter((m) => m.tipo === 'gasto' && m.medio === t.id)
       .forEach((m) => {
-        // Compra en cuotas cargada tarde: las cuotas de resúmenes que ya habían cerrado el día que se anotó se dan por pagadas.
-        // La primera cuota pendiente es la del resumen que estaba abierto ese día.
-        const cargada = iso(new Date(m.creado || m.editado || Date.now()));
+        const pagas = cuotasPagas(m, t);
         cuotasDe(m, t).forEach((c) => {
           const r = get(c.resumen); r[c.moneda] = redondo(r[c.moneda] + c.monto); r.items.push(c);
-          if (c.de > 1 && fechaCierre(c.resumen, t) <= cargada) {
+          if (c.de > 1 && c.n <= pagas) {
             c.previa = true;
             const pk = c.moneda === 'USD' ? 'pagUSD' : 'pagUYU'; r[pk] = redondo(r[pk] + c.monto);
           }
@@ -822,6 +826,7 @@
       llenarMedios(plantilla.medio || '');
     }
     form.cuotas.value = m && m.cuotas ? m.cuotas : 1;
+    form.pagas.value = m && m.cuotas > 1 && tarjeta(m.medio) ? cuotasPagas(m, tarjeta(m.medio)) : '';
     form.dividir.checked = false; form.personas.value = ''; form.meIncluyo.checked = true;
     ajustarMedio();
     $('#mov-borrar').hidden = !m;
@@ -839,9 +844,12 @@
     const gasto = form.tipo.value === 'gasto';
     $('#fila-medio').hidden = !gasto || !tarjetas().length;
     const t = tarjeta(form.medio.value);
-    $('#campo-cuotas').hidden = !(gasto && t && t.tipo === 'credito');
-    $('#nota-medio').textContent = gasto && t && t.tipo === 'credito'
-      ? 'Va al resumen de ' + t.nombre + '. Se descuenta del saldo cuando lo pagás. Si es una compra en cuotas que ya venías pagando, las cuotas de los resúmenes que ya cerraron se toman como pagadas.' : '';
+    const credito = gasto && t && t.tipo === 'credito';
+    $('#campo-cuotas').hidden = !credito;
+    $('#campo-pagas').hidden = !(credito && parseInt(form.cuotas.value, 10) > 1);
+    $('#nota-medio').textContent = credito
+      ? 'Va al resumen de ' + t.nombre + '. Se descuenta del saldo cuando lo pagás.' +
+        (parseInt(form.cuotas.value, 10) > 1 ? ' En "Ya pagadas" poné cuántas cuotas pagaste antes de anotarla. Si lo dejás vacío, se dan por pagadas las de los resúmenes que ya cerraron.' : '') : '';
     ajustarDividir();
   }
   /* ---------- Dividir un gasto ---------- */
@@ -862,7 +870,7 @@
       : 'Cada uno pone ' + dinero(r.cada, form.moneda.value) + '. Te deben ' + dinero(r.total, form.moneda.value) +
         ' en total (' + r.ns.join(', ') + '). Queda anotado en Plan → Deudas → Me deben.';
   }
-  form.addEventListener('input', (e) => { if (['monto', 'personas'].includes(e.target.name)) ajustarDividir(); });
+  form.addEventListener('input', (e) => { if (['monto', 'personas'].includes(e.target.name)) ajustarDividir(); if (e.target.name === 'cuotas') ajustarMedio(); });
   form.addEventListener('change', (e) => {
     if (e.target.name === 'tipo') llenarCategorias(e.target.value);
     if (e.target.name === 'tipo' || e.target.name === 'medio') ajustarMedio();
@@ -884,7 +892,11 @@
     if (mov.tipo === 'gasto' && tarjeta(form.medio.value)) {
       mov.medio = form.medio.value;
       const t = tarjeta(mov.medio);
-      if (t.tipo === 'credito') mov.cuotas = Math.max(1, Math.min(36, parseInt(form.cuotas.value, 10) || 1));
+      if (t.tipo === 'credito') {
+        mov.cuotas = Math.max(1, Math.min(36, parseInt(form.cuotas.value, 10) || 1));
+        const pg = parseInt(form.pagas.value, 10);
+        if (mov.cuotas > 1 && pg >= 0) mov.cuotasPagas = Math.min(pg, mov.cuotas);
+      }
       datos.ultimoMedio = mov.medio;
     } else if (mov.tipo === 'gasto') datos.ultimoMedio = '';
     // Los dólares guardan la cotización del día en que se anotan, para que el historial no cambie.
