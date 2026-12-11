@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="img/icono.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/icono-192.png">
-  <link rel="stylesheet" href="css/app.css?v=13">
+  <link rel="stylesheet" href="css/app.css?v=14">
 </head>
 <body>
   <header class="barra-sup">
@@ -391,6 +391,10 @@
         <button type="button" class="btn google" id="cuenta-entrar" hidden>Entrar con Google</button>
         <button type="button" class="btn sec" id="cuenta-salir" hidden>Salir de la cuenta</button>
       </div>
+      <details class="aj-cats-det"><summary>Categorías y logos</summary>
+        <p class="nota">Tocá una categoría para cambiarle el logo, o agregá una nueva.</p>
+        <div id="aj-cats"></div>
+      </details>
       <label class="campo">Mostrar totales en
         <select id="aj-moneda"><option value="UYU">Pesos ($)</option><option value="USD">Dólares (US$)</option></select>
       </label>
@@ -404,10 +408,38 @@
     </form>
   </dialog>
 
+  <!-- Categoría -->
+  <dialog id="dlg-cat" aria-labelledby="dlg-cat-tit">
+    <form method="dialog" id="form-cat">
+      <h2 id="dlg-cat-tit">Nueva categoría</h2>
+      <div class="cat-cab">
+        <span class="cat-preview" id="cat-preview" aria-hidden="true">🏷️</span>
+        <label class="campo crece" id="cat-nombre">Nombre
+          <input type="text" name="nombre" maxlength="40" placeholder="Ej.: Mascotas, Gimnasio, Netflix">
+        </label>
+      </div>
+      <p class="etq">Logo</p>
+      <div class="emojis" id="cat-emojis"></div>
+      <div class="fila">
+        <label class="campo crece">Otro emoji
+          <input type="text" name="emoji" maxlength="8" placeholder="Pegá o escribí un emoji">
+        </label>
+        <label class="btn sec subir">Subir imagen<input type="file" id="cat-imagen" accept="image/*" hidden></label>
+      </div>
+      <div class="acciones">
+        <button type="button" class="btn peligro" id="cat-borrar" hidden>Borrar</button>
+        <button type="button" class="btn sec" id="cat-original" hidden>Logo original</button>
+        <span class="crece"></span>
+        <button type="button" class="btn sec" id="cat-cancelar">Cancelar</button>
+        <button type="submit" class="btn">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
   <div class="toast" id="aviso" role="status" aria-live="polite"></div>
 
-  <script src="js/app.js?v=13"></script>
-  <script src="js/firebase-config.js?v=13"></script>
-  <script type="module" src="js/nube.js?v=13"></script>
+  <script src="js/app.js?v=14"></script>
+  <script src="js/firebase-config.js?v=14"></script>
+  <script type="module" src="js/nube.js?v=14"></script>
 </body>
 </html>

@@ -5,7 +5,7 @@
   const CLAVE = 'finanzas.v1';
   const API_DOLAR = 'https://uy.dolarapi.com/v1/cotizaciones/usd';
 
-  const CATEGORIAS = {
+  const CATEGORIAS_BASE = {
     gasto: [
       ['Súper y almacén', '🛒'], ['Comida afuera', '🍽️'], ['Transporte', '🚌'], ['Casa y alquiler', '🏠'],
       ['Servicios (UTE, OSE, internet)', '💡'], ['Salud', '🩺'], ['Estudio', '📚'], ['Ropa', '👕'],
@@ -15,7 +15,22 @@
       ['Sueldo', '💼'], ['Trabajos extra', '🛠️'], ['Regalos recibidos', '🎁'], ['Otros ingresos', '•']
     ]
   };
-  const ICONO = Object.fromEntries([...CATEGORIAS.gasto, ...CATEGORIAS.ingreso]);
+  /** Categorías de base más las propias; el ícono puede cambiarlo cada uno (emoji o imagen chica). */
+  const catPropias = () => datos.catPropias || (datos.catPropias = []);
+  const iconosPropios = () => datos.iconos || (datos.iconos = {});
+  const CATEGORIAS = {
+    get gasto() { return listaCats('gasto'); },
+    get ingreso() { return listaCats('ingreso'); }
+  };
+  function listaCats(tipo) {
+    const base = CATEGORIAS_BASE[tipo], otros = base[base.length - 1];
+    const propias = catPropias().filter((c) => c.tipo === tipo).map((c) => [c.nombre, c.icono]);
+    return base.slice(0, -1).concat(propias, [otros]).map(([n, i]) => [n, iconosPropios()[n] || i]);
+  }
+  const ICONO_BASE = Object.fromEntries([...CATEGORIAS_BASE.gasto, ...CATEGORIAS_BASE.ingreso]);
+  const iconoDe = (cat) => iconosPropios()[cat] || (catPropias().find((c) => c.nombre === cat) || {}).icono || ICONO_BASE[cat] || '•';
+  /** HTML del ícono: emoji o imagen subida. */
+  const icoHTML = (cat) => { const i = iconoDe(cat); return /^data:image\//.test(i) ? '<img src="' + i + '" alt="">' : esc(i); };
 
   /* ---------- Datos ---------- */
   function vacio() {
@@ -199,7 +214,7 @@
     const signo = m.tipo === 'gasto' ? -1 : 1;
     const fecha = new Date(m.fecha + 'T12:00').toLocaleDateString('es-UY', { day: 'numeric', month: 'short' });
     return '<li><button class="mov" data-id="' + esc(m.id) + '">' +
-      '<span class="ico" aria-hidden="true">' + (ICONO[m.categoria] || '•') + '</span>' +
+      '<span class="ico" aria-hidden="true">' + icoHTML(m.categoria) + '</span>' +
       '<span class="txt"><span class="cat">' + esc(m.nota || m.categoria) + '</span>' +
       '<span class="det">' + esc(fecha) + (m.nota ? ' · ' + esc(m.categoria) : '') + medioTxt(m) + (m.dividido ? ' · 👥 dividido con ' + m.dividido : '') + '</span></span>' +
       '<span class="monto ' + m.tipo + '">' + (signo < 0 ? '−' : '+') + dinero(m.monto, m.moneda).replace('−', '') + '</span>' +
@@ -302,7 +317,7 @@
       const txt = tope ? dinero(g, 'UYU') + ' de ' + dinero(tope, 'UYU') + ' · ' +
         (p >= 1 ? 'te pasaste ' + dinero(g - tope, 'UYU') : 'quedan ' + dinero(tope - g, 'UYU'))
         : (g ? 'Gastado: ' + dinero(g, 'UYU') + ' · sin tope' : 'Sin tope');
-      return '<div class="pres"><div class="pres-cab"><label for="p' + i + '">' + (ICONO[cat] || '') + ' ' + esc(cat) + '</label>' +
+      return '<div class="pres"><div class="pres-cab"><label for="p' + i + '">' + '<span class="ico-chico">' + icoHTML(cat) + '</span> ' + esc(cat) + '</label>' +
         '<input id="p' + i + '" type="number" inputmode="numeric" min="0" step="100" placeholder="Tope $" data-cat="' + esc(cat) + '" value="' + (tope || '') + '"></div>' +
         (tope ? '<div class="barra" role="progressbar" aria-label="' + esc(cat) + '" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + Math.min(100, Math.round(p * 100)) + '"><i class="' + cls + '" style="width:' + Math.min(100, p * 100) + '%"></i></div>' : '') +
         '<p class="pres-txt">' + txt + '</p></div>';
@@ -599,7 +614,7 @@
         const pagado = anotadoEn(f, k), omit = (f.omitidos || []).includes(k);
         const est = f.activo === false ? '<span class="chip">Pausado</span>' : pagado ? '<span class="chip ok">' + (ing ? 'Cobrado' : 'Pagado') + '</span>'
           : omit ? '<span class="chip">Salteado</span>' : diasHasta(diaEn(k, f.dia)) < 0 ? (ing ? '<span class="chip alto">Sin anotar</span>' : '<span class="chip mal">Vencido</span>') : '<span class="chip">Pendiente</span>';
-        return '<li><div class="fijo"><button class="mov" data-editar-fijo="' + esc(f.id) + '"><span class="ico" aria-hidden="true">' + (ICONO[f.categoria] || '•') + '</span>' +
+        return '<li><div class="fijo"><button class="mov" data-editar-fijo="' + esc(f.id) + '"><span class="ico" aria-hidden="true">' + icoHTML(f.categoria) + '</span>' +
           '<span class="txt"><span class="cat">' + esc(f.nombre) + '</span><span class="det">' + (ing ? 'Se cobra' : 'Vence') + ' el ' + f.dia + ' de cada mes' + (f.auto ? ' · se anota solo' : '') +
           (f.medio && tarjeta(f.medio) ? ' · 💳 ' + esc(tarjeta(f.medio).nombre) : '') + '</span></span>' +
           '<span class="monto ' + tipo + '">' + (ing ? '+' : '') + dinero(f.monto, f.moneda) + '</span></button>' +
@@ -845,7 +860,11 @@
   const dlg = $('#dlg-mov'), form = $('#form-mov');
   let editando = null;
   function llenarCategorias(tipo, sel) {
-    form.categoria.innerHTML = CATEGORIAS[tipo].map(([c, i]) => '<option' + (c === sel ? ' selected' : '') + '>' + esc(c) + '</option>').join('');
+    const lista = CATEGORIAS[tipo].slice();
+    if (sel && !lista.some(([c]) => c === sel)) lista.unshift([sel, iconoDe(sel)]); // categoría borrada: se mantiene en lo ya anotado
+    form.categoria.innerHTML = lista.map(([c, i]) => '<option value="' + esc(c) + '"' + (c === sel ? ' selected' : '') + '>' +
+      esc((/^data:|^•$/.test(i) ? '' : i + ' ') + c) + '</option>').join('') +
+      '<option value="__nueva">+ Nueva categoría…</option>';
   }
   let plantilla = null;
   function abrirForm(m, pl) {
@@ -918,6 +937,11 @@
   form.addEventListener('input', (e) => { if (['monto', 'personas'].includes(e.target.name)) ajustarDividir(); if (e.target.name === 'cuotas') ajustarMedio(); });
   form.addEventListener('change', (e) => {
     if (e.target.name === 'tipo') llenarCategorias(e.target.value);
+    if (e.target.name === 'categoria' && e.target.value === '__nueva') {
+      catPrevia = form.categoria.dataset.previa || CATEGORIAS[form.tipo.value][0][0];
+      abrirCategoria(null, form.tipo.value, (nombre) => { llenarCategorias(form.tipo.value, nombre || catPrevia); });
+    }
+    if (e.target.name === 'categoria' && e.target.value !== '__nueva') form.categoria.dataset.previa = e.target.value;
     if (e.target.name === 'tipo' || e.target.name === 'medio') ajustarMedio();
     if (['dividir', 'meIncluyo', 'moneda'].includes(e.target.name)) ajustarDividir();
   });
@@ -1028,7 +1052,7 @@
 
   /* ---------- Ajustes y respaldo ---------- */
   const dlgAj = $('#dlg-aj');
-  $('#btn-ajustes').addEventListener('click', () => { $('#aj-moneda').value = datos.ajustes.monedaVista; dlgAj.showModal(); });
+  $('#btn-ajustes').addEventListener('click', () => { $('#aj-moneda').value = datos.ajustes.monedaVista; renderCategorias(); dlgAj.showModal(); });
   $('#aj-moneda').addEventListener('change', (e) => {
     datos.ajustes.monedaVista = e.target.value; guardar(); nube('perfil'); render();
     if (e.target.value === 'USD' && !cot()) aviso('Cargá la cotización para ver los totales en dólares.');
@@ -1073,6 +1097,80 @@
     limpiar() { datos = vacio(); guardar(); render(); },
     aviso, render
   };
+
+  /* ---------- Categorías propias y logos ---------- */
+  const EMOJIS = ['🛒','🍽️','🍔','🍕','☕','🍺','🚌','🚗','⛽','🚕','✈️','🏠','💡','📱','💻','📺','🎮','🎬','🎵','📚','🎓','🩺','💊','🦷','🏋️','⚽','🏉','👕','👟','💇','🐶','👶','🎁','🎉','⛪','💳','🏦','💰','💵','📦','🔧','🧹','🌱','🎨','✂️','🧾','🏖️','❤️'];
+  const dlgCat = $('#dlg-cat'), formCat = $('#form-cat');
+  let editCat = null, tipoCat = 'gasto', iconoCat = '🏷️', alCerrarCat = null, catPrevia = null;
+  function previewCat() {
+    $('#cat-preview').innerHTML = /^data:image\//.test(iconoCat) ? '<img src="' + iconoCat + '" alt="">' : esc(iconoCat);
+    $('#cat-emojis').querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.emoji === iconoCat));
+  }
+  /** Abre la ventana de categoría: nueva (cat = null) o para cambiar el logo de una que ya existe. */
+  function abrirCategoria(cat, tipo, alCerrar) {
+    editCat = cat; tipoCat = tipo || 'gasto'; alCerrarCat = alCerrar || null;
+    const propia = cat && catPropias().find((c) => c.nombre === cat);
+    $('#dlg-cat-tit').textContent = cat ? 'Logo de ' + cat : 'Nueva categoría de ' + (tipoCat === 'ingreso' ? 'ingreso' : 'gasto');
+    formCat.nombre.value = cat || ''; formCat.nombre.disabled = !!cat; $('#cat-nombre').hidden = !!cat;
+    formCat.emoji.value = '';
+    iconoCat = cat ? iconoDe(cat) : '🏷️';
+    $('#cat-emojis').innerHTML = EMOJIS.map((e) => '<button type="button" class="emoji" data-emoji="' + e + '" aria-label="' + e + '">' + e + '</button>').join('');
+    $('#cat-borrar').hidden = !propia;
+    $('#cat-original').hidden = !(cat && !propia && iconosPropios()[cat]);
+    previewCat(); dlgCat.showModal();
+  }
+  $('#cat-emojis').addEventListener('click', (e) => { const b = e.target.closest('[data-emoji]'); if (b) { iconoCat = b.dataset.emoji; previewCat(); } });
+  formCat.emoji.addEventListener('input', () => { const v = formCat.emoji.value.trim(); if (v) { iconoCat = [...v].slice(0, 2).join(''); previewCat(); } });
+  /** Imagen subida: se achica a 64 px para que pese poco y viaje en la nube. */
+  $('#cat-imagen').addEventListener('change', (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = c.height = 64;
+      const k = Math.max(64 / img.width, 64 / img.height), w = img.width * k, h = img.height * k;
+      c.getContext('2d').drawImage(img, (64 - w) / 2, (64 - h) / 2, w, h);
+      iconoCat = c.toDataURL('image/png'); URL.revokeObjectURL(img.src); previewCat();
+    };
+    img.onerror = () => aviso('No se pudo leer esa imagen');
+    img.src = URL.createObjectURL(f);
+  });
+  function cerrarCat(nombre) { dlgCat.close(); const cb = alCerrarCat; alCerrarCat = null; if (cb) cb(nombre); }
+  $('#cat-cancelar').addEventListener('click', () => cerrarCat(null));
+  dlgCat.addEventListener('cancel', () => { const cb = alCerrarCat; alCerrarCat = null; if (cb) cb(null); });
+  formCat.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (editCat) {
+      const propia = catPropias().find((c) => c.nombre === editCat);
+      if (propia) propia.icono = iconoCat; else iconosPropios()[editCat] = iconoCat;
+    } else {
+      const nombre = formCat.nombre.value.trim().replace(/\s+/g, ' ');
+      if (!nombre) { formCat.nombre.focus(); return; }
+      if (CATEGORIAS[tipoCat].some(([c]) => c.toLowerCase() === nombre.toLowerCase())) { aviso('Ya existe una categoría con ese nombre'); formCat.nombre.focus(); return; }
+      catPropias().push({ tipo: tipoCat, nombre: nombre.slice(0, 40), icono: iconoCat });
+    }
+    guardar(); nube('perfil'); aviso(editCat ? 'Logo actualizado' : 'Categoría agregada');
+    const n = editCat || formCat.nombre.value.trim().replace(/\s+/g, ' ').slice(0, 40);
+    cerrarCat(n); render(); renderCategorias();
+  });
+  $('#cat-original').addEventListener('click', () => { delete iconosPropios()[editCat]; guardar(); nube('perfil'); aviso('Logo original'); cerrarCat(editCat); render(); renderCategorias(); });
+  $('#cat-borrar').addEventListener('click', () => {
+    const usos = datos.movimientos.filter((m) => m.categoria === editCat).length;
+    if (!confirm('¿Borrar la categoría ' + editCat + '?' + (usos ? ' Los ' + usos + ' movimiento(s) que la usan la conservan.' : ''))) return;
+    datos.catPropias = catPropias().filter((c) => c.nombre !== editCat);
+    if (datos.presupuestos) delete datos.presupuestos[editCat];
+    guardar(); nube('perfil'); aviso('Categoría borrada'); cerrarCat(null); render(); renderCategorias();
+  });
+  /** Lista de categorías en Ajustes: tocar una cambia su logo. */
+  function renderCategorias() {
+    const bloque = (tipo) => '<p class="etq">' + (tipo === 'gasto' ? 'Gastos' : 'Ingresos') + '</p><div class="cats">' +
+      CATEGORIAS[tipo].map(([c]) => '<button type="button" class="cat-chip" data-cat="' + esc(c) + '" data-tipo="' + tipo + '"><span class="ico-chico">' + icoHTML(c) + '</span>' + esc(c) + '</button>').join('') +
+      '<button type="button" class="cat-chip nueva" data-nueva-cat="' + tipo + '">+ Nueva</button></div>';
+    $('#aj-cats').innerHTML = bloque('gasto') + bloque('ingreso');
+  }
+  $('#aj-cats').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cat]'); if (b) abrirCategoria(b.dataset.cat, b.dataset.tipo);
+    const n = e.target.closest('[data-nueva-cat]'); if (n) abrirCategoria(null, n.dataset.nuevaCat);
+  });
 
   /* ---------- Arranque ---------- */
   anotarFijosAutomaticos();
