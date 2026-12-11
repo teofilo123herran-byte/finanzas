@@ -379,14 +379,14 @@
       : '<span class="chip">Abierto</span>';
     const pend = (r.pagUYU || r.pagUSD) && !r.pagado ? '<p class="nota">Pagaste ' + montos(r.pagUYU, r.pagUSD) + '. Faltan ' + montos(r.faltaUYU, r.faltaUSD) + '.</p>' : '';
     const items = r.items.slice().sort((a, b) => b.mov.fecha.localeCompare(a.mov.fecha)).map((c) =>
-      '<li><span>' + fechaCorta(c.mov.fecha) + ' · ' + esc(c.mov.nota || c.mov.categoria) +
-      (c.de > 1 ? ' <small>(cuota ' + c.n + ' de ' + c.de + (c.previa ? ', ya pagada' : '') + ')</small>' : '') + '</span><b>' + dinero(c.monto, c.moneda) + '</b></li>').join('');
+      '<li><button class="item-tj" data-editar-mov="' + esc(c.mov.id) + '" aria-label="Editar compra"><span>' + fechaCorta(c.mov.fecha) + ' · ' + esc(c.mov.nota || c.mov.categoria) +
+      (c.de > 1 ? ' <small>(cuota ' + c.n + ' de ' + c.de + (c.previa ? ', ya pagada' : '') + ')</small>' : '') + '</span><b>' + dinero(c.monto, c.moneda) + ' <span aria-hidden="true">✎</span></b></button></li>').join('');
     return '<div class="resumen-tj">' +
       '<div class="fila-tit"><h4>' + titulo + ' · ' + esc(nombreMes(r.clave)) + '</h4>' + estado + '</div>' +
       '<p class="monto-res">' + montos(r.UYU, r.USD) + '</p>' +
       '<p class="nota">Cierra el ' + fechaCorta(fechaCierre(r.clave, t)) + ' · vence el ' + fechaCorta(r.vence) + '</p>' + pend +
       (conPago && !r.pagado && (r.UYU || r.USD) ? '<button class="btn chico" data-pagar="' + esc(t.id) + '|' + r.clave + '">Pagué el resumen</button>' : '') +
-      (items ? '<details><summary>Ver ' + r.items.length + ' compra(s)</summary><ul class="items-res">' + items + '</ul></details>' : '') +
+      (items ? '<details><summary>Ver ' + r.items.length + ' compra(s)</summary><p class="nota">Tocá una compra para editarla o borrarla.</p><ul class="items-res">' + items + '</ul></details>' : '') +
       '</div>';
   }
   function renderTarjetas() {
@@ -501,6 +501,8 @@
   document.addEventListener('click', (e) => {
     const pg = e.target.closest('[data-pagar]');
     if (pg) { const [tid, k] = pg.dataset.pagar.split('|'); abrirPago(tid, k); }
+    const em = e.target.closest('[data-editar-mov]');
+    if (em) { const m = datos.movimientos.find((x) => x.id === em.dataset.editarMov); if (m) abrirForm(m); }
     const ed = e.target.closest('[data-editar-tarj]');
     if (ed) abrirTarjeta(tarjeta(ed.dataset.editarTarj));
   });

@@ -242,6 +242,10 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .items-res { list-style: none; padding: 0; margin: .25rem 0 0; font-size: .9rem; }
 .items-res li { display: flex; justify-content: space-between; gap: .75rem; padding: .35rem 0; border-top: 1px solid var(--linea); }
 .items-res li b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.items-res li:has(.item-tj) { display: block; padding: 0; }
+.item-tj { display: flex; justify-content: space-between; gap: .75rem; width: 100%; padding: .45rem 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.item-tj:hover, .item-tj:focus-visible { background: var(--linea); }
+.item-tj b span { color: var(--tinta-2); font-weight: 400; }
 .items-res small { color: var(--tinta-2); }
 .campo.cuotas { width: 6.5rem; }
 .nota-medio { margin: -.5rem 0 .75rem; }
