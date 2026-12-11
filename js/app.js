@@ -74,10 +74,11 @@
   const esCredito = (m) => { const t = m.tipo === 'gasto' && m.medio && tarjeta(m.medio); return !!(t && t.tipo === 'credito'); };
   const redondo = (v) => Math.round(v * 100) / 100;
   function sumarMeses(k, n) { const [y, m] = k.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return clave(d.getFullYear(), d.getMonth()); }
-  /** Mes (AAAA-MM) del resumen donde cae una compra hecha en esa fecha. */
+  /** Mes (AAAA-MM) del resumen donde cae una compra hecha en esa fecha. Lo comprado el día del cierre ya va al resumen siguiente. */
   function resumenDe(fechaISO, t) {
     const [y, m, d] = fechaISO.split('-').map(Number);
-    return d > t.cierre ? sumarMeses(clave(y, m - 1), 1) : clave(y, m - 1);
+    const k = clave(y, m - 1);
+    return d >= Math.min(t.cierre, new Date(y, m, 0).getDate()) ? sumarMeses(k, 1) : k;
   }
   const diaEn = (k, dia) => { const [y, m] = k.split('-').map(Number); return iso(new Date(y, m - 1, Math.min(dia, new Date(y, m, 0).getDate()))); };
   const fechaCierre = (k, t) => diaEn(k, t.cierre);
@@ -94,12 +95,22 @@
     const R = {};
     const get = (k) => R[k] || (R[k] = { clave: k, UYU: 0, USD: 0, pagUYU: 0, pagUSD: 0, items: [], pagos: [] });
     datos.movimientos.filter((m) => m.tipo === 'gasto' && m.medio === t.id)
-      .forEach((m) => cuotasDe(m, t).forEach((c) => { const r = get(c.resumen); r[c.moneda] = redondo(r[c.moneda] + c.monto); r.items.push(c); }));
+      .forEach((m) => {
+        // Compra en cuotas cargada tarde: las cuotas de resúmenes que ya habían vencido el día que se anotó se dan por pagadas.
+        const cargada = m.creado ? iso(new Date(m.creado)) : null;
+        cuotasDe(m, t).forEach((c) => {
+          const r = get(c.resumen); r[c.moneda] = redondo(r[c.moneda] + c.monto); r.items.push(c);
+          if (c.de > 1 && cargada && fechaVence(c.resumen, t) < cargada) {
+            c.previa = true;
+            const pk = c.moneda === 'USD' ? 'pagUSD' : 'pagUYU'; r[pk] = redondo(r[pk] + c.monto);
+          }
+        });
+      });
     pagos().filter((p) => p.tarjeta === t.id).forEach((p) => { const r = get(p.resumen); r.pagUYU = redondo(r.pagUYU + (p.UYU || 0)); r.pagUSD = redondo(r.pagUSD + (p.USD || 0)); r.pagos.push(p); });
     for (const r of Object.values(R)) {
       r.faltaUYU = Math.max(0, redondo(r.UYU - r.pagUYU)); r.faltaUSD = Math.max(0, redondo(r.USD - r.pagUSD));
       r.pagado = (r.UYU > 0 || r.USD > 0) && r.faltaUYU === 0 && r.faltaUSD === 0;
-      r.cerrado = hoyISO() > fechaCierre(r.clave, t);
+      r.cerrado = hoyISO() >= fechaCierre(r.clave, t);
       r.vence = fechaVence(r.clave, t);
     }
     return R;
@@ -369,7 +380,7 @@
     const pend = (r.pagUYU || r.pagUSD) && !r.pagado ? '<p class="nota">Pagaste ' + montos(r.pagUYU, r.pagUSD) + '. Faltan ' + montos(r.faltaUYU, r.faltaUSD) + '.</p>' : '';
     const items = r.items.slice().sort((a, b) => b.mov.fecha.localeCompare(a.mov.fecha)).map((c) =>
       '<li><span>' + fechaCorta(c.mov.fecha) + ' · ' + esc(c.mov.categoria) + (c.mov.nota ? ' · ' + esc(c.mov.nota) : '') +
-      (c.de > 1 ? ' <small>(cuota ' + c.n + ' de ' + c.de + ')</small>' : '') + '</span><b>' + dinero(c.monto, c.moneda) + '</b></li>').join('');
+      (c.de > 1 ? ' <small>(cuota ' + c.n + ' de ' + c.de + (c.previa ? ', ya pagada' : '') + ')</small>' : '') + '</span><b>' + dinero(c.monto, c.moneda) + '</b></li>').join('');
     return '<div class="resumen-tj">' +
       '<div class="fila-tit"><h4>' + titulo + ' · ' + esc(nombreMes(r.clave)) + '</h4>' + estado + '</div>' +
       '<p class="monto-res">' + montos(r.UYU, r.USD) + '</p>' +
@@ -827,7 +838,7 @@
     const t = tarjeta(form.medio.value);
     $('#campo-cuotas').hidden = !(gasto && t && t.tipo === 'credito');
     $('#nota-medio').textContent = gasto && t && t.tipo === 'credito'
-      ? 'Va al resumen de ' + t.nombre + '. Se descuenta del saldo cuando lo pagás.' : '';
+      ? 'Va al resumen de ' + t.nombre + '. Se descuenta del saldo cuando lo pagás. Si es una compra en cuotas que ya venías pagando, las cuotas de resúmenes ya vencidos se toman como pagadas.' : '';
     ajustarDividir();
   }
   /* ---------- Dividir un gasto ---------- */
