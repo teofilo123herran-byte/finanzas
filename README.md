@@ -4,7 +4,7 @@ App web de finanzas personales que se instala en el celular y la compu, en pesos
 
 ## Qué hace (etapa 1)
 
-- Anotar **gastos e ingresos** con categoría, fecha, nota y moneda ($ o US$).
+- Anotar **gastos e ingresos** con concepto, categoría, fecha y moneda ($ o US$).
 - **Saldo del mes** con todo pasado a pesos (o a dólares, desde Ajustes).
 - **Presupuesto mensual**: un tope por categoría, con aviso al 80 % y al pasarte.
 - **Resumen**: gastos del mes por categoría e ingresos contra gastos de los últimos 6 meses, con vista de tabla.

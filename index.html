@@ -64,7 +64,7 @@
     <section id="v-movimientos" class="vista" hidden aria-labelledby="t-mov">
       <h2 id="t-mov">Movimientos</h2>
       <div class="filtros">
-        <input type="search" id="f-buscar" placeholder="Buscar por nota o categoría" aria-label="Buscar movimientos">
+        <input type="search" id="f-buscar" placeholder="Buscar por concepto o categoría" aria-label="Buscar movimientos">
         <select id="f-tipo" aria-label="Tipo">
           <option value="">Todos</option>
           <option value="gasto">Gastos</option>
@@ -147,6 +147,9 @@
           <select name="moneda"><option value="UYU">$ (pesos)</option><option value="USD">US$ (dólares)</option></select>
         </label>
       </div>
+      <label class="campo">Concepto
+        <input type="text" name="nota" maxlength="80" placeholder="Ej.: súper del sábado, nafta, regalo de Juan">
+      </label>
       <label class="campo">Categoría
         <select name="categoria" required></select>
       </label>
@@ -161,9 +164,6 @@
       <p class="nota nota-medio" id="nota-medio"></p>
       <label class="campo">Fecha
         <input type="date" name="fecha" required>
-      </label>
-      <label class="campo">Nota (opcional)
-        <input type="text" name="nota" maxlength="80" placeholder="Ej.: súper del sábado">
       </label>
       <div id="bloque-dividir" hidden>
         <label class="check"><input type="checkbox" name="dividir"> <span>Dividir con otras personas</span></label>

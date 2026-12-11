@@ -195,8 +195,8 @@
     const fecha = new Date(m.fecha + 'T12:00').toLocaleDateString('es-UY', { day: 'numeric', month: 'short' });
     return '<li><button class="mov" data-id="' + esc(m.id) + '">' +
       '<span class="ico" aria-hidden="true">' + (ICONO[m.categoria] || '•') + '</span>' +
-      '<span class="txt"><span class="cat">' + esc(m.categoria) + '</span>' +
-      '<span class="det">' + esc(fecha) + medioTxt(m) + (m.dividido ? ' · 👥 dividido con ' + m.dividido : '') + (m.nota ? ' · ' + esc(m.nota) : '') + '</span></span>' +
+      '<span class="txt"><span class="cat">' + esc(m.nota || m.categoria) + '</span>' +
+      '<span class="det">' + esc(fecha) + (m.nota ? ' · ' + esc(m.categoria) : '') + medioTxt(m) + (m.dividido ? ' · 👥 dividido con ' + m.dividido : '') + '</span></span>' +
       '<span class="monto ' + m.tipo + '">' + (signo < 0 ? '−' : '+') + dinero(m.monto, m.moneda).replace('−', '') + '</span>' +
       '</button></li>';
   }
@@ -379,7 +379,7 @@
       : '<span class="chip">Abierto</span>';
     const pend = (r.pagUYU || r.pagUSD) && !r.pagado ? '<p class="nota">Pagaste ' + montos(r.pagUYU, r.pagUSD) + '. Faltan ' + montos(r.faltaUYU, r.faltaUSD) + '.</p>' : '';
     const items = r.items.slice().sort((a, b) => b.mov.fecha.localeCompare(a.mov.fecha)).map((c) =>
-      '<li><span>' + fechaCorta(c.mov.fecha) + ' · ' + esc(c.mov.categoria) + (c.mov.nota ? ' · ' + esc(c.mov.nota) : '') +
+      '<li><span>' + fechaCorta(c.mov.fecha) + ' · ' + esc(c.mov.nota || c.mov.categoria) +
       (c.de > 1 ? ' <small>(cuota ' + c.n + ' de ' + c.de + (c.previa ? ', ya pagada' : '') + ')</small>' : '') + '</span><b>' + dinero(c.monto, c.moneda) + '</b></li>').join('');
     return '<div class="resumen-tj">' +
       '<div class="fila-tit"><h4>' + titulo + ' · ' + esc(nombreMes(r.clave)) + '</h4>' + estado + '</div>' +
