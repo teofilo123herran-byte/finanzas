@@ -1,6 +1,6 @@
 /* Guarda la app para que abra sin conexión. Los datos viven en el dispositivo, no acá. */
-const CACHE = 'finanzas-v9';
-const ARCHIVOS = ['./', 'index.html', 'css/app.css?v=6', 'js/app.js?v=6', 'js/firebase-config.js?v=6', 'js/nube.js?v=6', 'manifest.webmanifest', 'img/icono.svg', 'img/icono-192.png', 'img/icono-512.png'];
+const CACHE = 'finanzas-v10';
+const ARCHIVOS = ['./', 'index.html', 'css/app.css?v=10', 'js/app.js?v=10', 'js/firebase-config.js?v=10', 'js/nube.js?v=10', 'manifest.webmanifest', 'img/icono.svg', 'img/icono-192.png', 'img/icono-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));
 });
@@ -11,7 +11,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return; // la cotización va siempre a la red
   // Primero la red (para recibir arreglos), si no hay conexión, la copia guardada.
-  e.respondWith(fetch(e.request).then((r) => {
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then((r) => {
     const copia = r.clone(); caches.open(CACHE).then((c) => c.put(e.request, copia)); return r;
   }).catch(() => caches.match(e.request).then((r) => r || caches.match('index.html'))));
 });
