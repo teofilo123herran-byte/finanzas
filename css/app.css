@@ -279,3 +279,11 @@ dialog::backdrop { background: rgba(0,0,0,.45); }
 .tarjeta h4 { margin: .25rem 0; font-size: .95rem; }
 #fila-medio { flex-wrap: wrap; }
 #fila-medio .crece { min-width: 12rem; }
+.graf-cat-det > summary { list-style: none; cursor: pointer; }
+.graf-cat-det > summary::-webkit-details-marker { display: none; }
+.graf-cat-det[open] > summary span:first-child { font-weight: 600; }
+.graf-cat-det .items-res { margin: 0 0 .6rem; padding-left: .5rem; }
+.graf-cat-fila .v small { display: block; font-size: .75rem; text-align: right; }
+.res-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); gap: .75rem; }
+.res-nums span { display: block; font-size: .8rem; color: var(--tinta-2); }
+.res-nums b { font-size: 1.1rem; font-variant-numeric: tabular-nums; }

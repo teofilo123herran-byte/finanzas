@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="img/icono.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="img/icono-192.png">
-  <link rel="stylesheet" href="css/app.css?v=12">
+  <link rel="stylesheet" href="css/app.css?v=13">
 </head>
 <body>
   <header class="barra-sup">
@@ -101,8 +101,14 @@
     <!-- RESUMEN -->
     <section id="v-resumen" class="vista" hidden aria-labelledby="t-res">
       <h2 id="t-res">Resumen</h2>
+      <div class="segmento" role="radiogroup" aria-label="Período del resumen">
+        <label><input type="radio" name="periodo-res" value="mes" checked><span>Mes</span></label>
+        <label><input type="radio" name="periodo-res" value="anio"><span>Año</span></label>
+      </div>
+      <div class="tarjeta" id="res-totales" hidden></div>
       <div class="tarjeta">
         <h3 id="t-graf-cat">Gastos del mes por categoría (en pesos)</h3>
+        <p class="nota" id="nota-graf-cat"></p>
         <div id="graf-cat"></div>
       </div>
       <div class="tarjeta">
@@ -400,8 +406,8 @@
 
   <div class="toast" id="aviso" role="status" aria-live="polite"></div>
 
-  <script src="js/app.js?v=12"></script>
-  <script src="js/firebase-config.js?v=12"></script>
-  <script type="module" src="js/nube.js?v=12"></script>
+  <script src="js/app.js?v=13"></script>
+  <script src="js/firebase-config.js?v=13"></script>
+  <script type="module" src="js/nube.js?v=13"></script>
 </body>
 </html>

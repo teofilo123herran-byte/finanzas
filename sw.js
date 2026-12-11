@@ -1,6 +1,6 @@
 /* Guarda la app para que abra sin conexión. Los datos viven en el dispositivo, no acá. */
-const CACHE = 'finanzas-v12';
-const ARCHIVOS = ['./', 'index.html', 'css/app.css?v=12', 'js/app.js?v=12', 'js/firebase-config.js?v=12', 'js/nube.js?v=12', 'manifest.webmanifest', 'img/icono.svg', 'img/icono-192.png', 'img/icono-512.png'];
+const CACHE = 'finanzas-v13';
+const ARCHIVOS = ['./', 'index.html', 'css/app.css?v=13', 'js/app.js?v=13', 'js/firebase-config.js?v=13', 'js/nube.js?v=13', 'manifest.webmanifest', 'img/icono.svg', 'img/icono-192.png', 'img/icono-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ARCHIVOS)).then(() => self.skipWaiting()));
 });

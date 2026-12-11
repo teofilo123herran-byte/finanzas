@@ -7,7 +7,7 @@ App web de finanzas personales que se instala en el celular y la compu, en pesos
 - Anotar **gastos e ingresos** con concepto, categoría, fecha y moneda ($ o US$).
 - **Saldo del mes** con todo pasado a pesos (o a dólares, desde Ajustes).
 - **Presupuesto mensual**: un tope por categoría, con aviso al 80 % y al pasarte.
-- **Resumen**: gastos del mes por categoría e ingresos contra gastos de los últimos 6 meses, con vista de tabla.
+- **Resumen** del mes o del año: gastos por categoría (con promedio por mes y el detalle por concepto) e ingresos contra gastos, con vista de tabla.
 - **Cotización del dólar**: intenta traerla de [DolarApi](https://dolarapi.com) (venta) y, si no puede, se carga a mano.
 - **Tarjetas de crédito y débito**, todas las que quieras:
   - Cada gasto se anota con su medio de pago (efectivo o cuenta, o una tarjeta).

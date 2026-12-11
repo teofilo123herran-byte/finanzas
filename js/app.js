@@ -309,24 +309,69 @@
     }).join('') + '</div>';
   }
 
+  let periodoRes = 'mes';
+  /** Gastos agrupados por concepto dentro de una categoría (los sin concepto van juntos). */
+  function porConcepto(lista, cat) {
+    const g = {};
+    lista.filter((m) => m.tipo === 'gasto' && m.categoria === cat).forEach((m) => {
+      const p = aPesos(m); if (p === null) return;
+      const nom = (m.nota || '').trim(), k = nom.toLowerCase() || '~';
+      (g[k] || (g[k] = { nom: nom || 'Sin concepto', v: 0, n: 0 })).v += p; g[k].n++;
+    });
+    return Object.values(g).sort((a, b) => b.v - a.v);
+  }
   function renderResumen() {
-    // 1) Gastos del mes por categoría: barras horizontales, un solo tono, ordenadas.
-    const t = totales(movsDelMes(), clave(anio, mes));
+    const esAnio = periodoRes === 'anio';
+    const hoy = new Date();
+    // Meses del período: los 12 del año elegido, o los últimos 6 hasta el mes elegido.
+    const lista = [];
+    if (esAnio) for (let i = 0; i < 12; i++) lista.push(new Date(anio, i, 1));
+    else for (let i = 5; i >= 0; i--) lista.push(new Date(anio, mes - i, 1));
+    const meses = lista.map((d) => {
+      const movs = movsDelMes(d.getFullYear(), d.getMonth());
+      const tt = totales(movs, clave(d.getFullYear(), d.getMonth()));
+      return { n: d.toLocaleDateString('es-UY', { month: 'short' }).replace('.', ''), nl: d.toLocaleDateString('es-UY', { month: 'long', year: 'numeric' }), ing: tt.ing, gas: tt.gas, t: tt, movs };
+    });
+
+    // 1) Gastos por categoría: barras horizontales, un solo tono, ordenadas. Tocando una se ve en qué conceptos se fue.
+    let t, movs, nMeses = 1;
+    if (esAnio) {
+      t = { porCat: {}, consumo: 0, ing: 0, gas: 0 }; movs = [];
+      meses.forEach((m) => {
+        Object.entries(m.t.porCat).forEach(([c, v]) => { t.porCat[c] = (t.porCat[c] || 0) + v; });
+        t.consumo += m.t.consumo; t.ing += m.ing; t.gas += m.gas; movs = movs.concat(m.movs);
+      });
+      // Meses que cuentan para el promedio: hasta hoy si es el año en curso, y desde el primer mes con gastos.
+      const ultimo = anio === hoy.getFullYear() ? hoy.getMonth() : anio > hoy.getFullYear() ? -1 : 11;
+      const primero = meses.findIndex((m) => m.t.consumo > 0);
+      nMeses = primero < 0 || ultimo < primero ? 0 : ultimo - primero + 1;
+    } else {
+      movs = movsDelMes(); t = totales(movs, clave(anio, mes));
+    }
+    $('#t-graf-cat').textContent = esAnio ? 'Gastos de ' + anio + ' por categoría (en pesos)' : 'Gastos del mes por categoría (en pesos)';
+    $('#nota-graf-cat').textContent = esAnio && nMeses ? 'Total del año y promedio por mes (' + nMeses + (nMeses === 1 ? ' mes' : ' meses') + '). Tocá una categoría para ver en qué se fue.' : 'Tocá una categoría para ver en qué se fue.';
     const filas = Object.entries(t.porCat).sort((a, b) => b[1] - a[1]);
     const max = filas.length ? filas[0][1] : 0;
     $('#graf-cat').innerHTML = filas.length
-      ? filas.map(([c, v]) => '<div class="graf-cat-fila" title="' + esc(c) + ': ' + dinero(v, 'UYU') + ' (' + Math.round(v / t.consumo * 100) + ' %)">' +
-          '<span>' + esc(c) + '</span><span class="b"><i style="width:' + (v / max * 100) + '%"></i></span>' +
-          '<span class="v">' + dinero(v, 'UYU') + '</span></div>').join('')
-      : '<p class="vacio">Sin gastos este mes.</p>';
+      ? filas.map(([c, v]) => {
+          const conc = porConcepto(movs, c);
+          return '<details class="graf-cat-det"><summary class="graf-cat-fila" title="' + esc(c) + ': ' + dinero(v, 'UYU') + ' (' + Math.round(v / t.consumo * 100) + ' %)">' +
+            '<span>' + esc(c) + '</span><span class="b"><i style="width:' + (v / max * 100) + '%"></i></span>' +
+            '<span class="v">' + dinero(v, 'UYU') + (esAnio && nMeses ? '<small>' + dinero(v / nMeses, 'UYU') + '/mes</small>' : '') + '</span></summary>' +
+            '<ul class="items-res">' + conc.map((x) => '<li><span>' + esc(x.nom) + (x.n > 1 ? ' <small>(' + x.n + ' veces)</small>' : '') + '</span><b>' + dinero(x.v, 'UYU') + '</b></li>').join('') + '</ul></details>';
+        }).join('')
+      : '<p class="vacio">' + (esAnio ? 'Sin gastos en ' + anio + '.' : 'Sin gastos este mes.') + '</p>';
 
-    // 2) Últimos 6 meses: barras agrupadas ingresos / gastos.
-    const meses = [];
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(anio, mes - i, 1);
-      const tt = totales(movsDelMes(d.getFullYear(), d.getMonth()), clave(d.getFullYear(), d.getMonth()));
-      meses.push({ n: d.toLocaleDateString('es-UY', { month: 'short' }).replace('.', ''), nl: d.toLocaleDateString('es-UY', { month: 'long', year: 'numeric' }), ing: tt.ing, gas: tt.gas });
-    }
+    // Totales del año
+    const tot = $('#res-totales');
+    tot.hidden = !esAnio;
+    if (esAnio) tot.innerHTML = '<h3>' + anio + ' en números</h3><div class="res-nums">' +
+      '<div><span>Ingresos</span><b>' + dinero(t.ing, 'UYU') + '</b></div>' +
+      '<div><span>Gastos</span><b>' + dinero(t.consumo, 'UYU') + '</b></div>' +
+      '<div><span>Gasto promedio por mes</span><b>' + (nMeses ? dinero(t.consumo / nMeses, 'UYU') : '—') + '</b></div></div>';
+
+    // 2) Ingresos y gastos por mes: barras agrupadas.
+    $('#t-graf-meses').textContent = esAnio ? 'Ingresos y gastos de ' + anio + ' (en pesos)' : 'Ingresos y gastos, últimos 6 meses (en pesos)';
     const W = 340, H = 190, pl = 40, pb = 22, pt = 8;
     const top = Math.max(1, ...meses.map((m) => Math.max(m.ing, m.gas)));
     const paso = escalaPaso(top);
@@ -945,6 +990,7 @@
   /* ---------- Navegación de meses y filtros ---------- */
   $('#mes-ant').addEventListener('click', () => { mes--; if (mes < 0) { mes = 11; anio--; } render(); });
   $('#mes-sig').addEventListener('click', () => { mes++; if (mes > 11) { mes = 0; anio++; } render(); });
+  document.querySelectorAll('input[name="periodo-res"]').forEach((r) => r.addEventListener('change', () => { periodoRes = r.value; renderResumen(); }));
   $('#f-buscar').addEventListener('input', renderMovimientos);
   $('#f-tipo').addEventListener('change', renderMovimientos);
   $('#lista-pres').addEventListener('change', (e) => {
