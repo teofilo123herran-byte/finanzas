@@ -96,11 +96,12 @@
     const get = (k) => R[k] || (R[k] = { clave: k, UYU: 0, USD: 0, pagUYU: 0, pagUSD: 0, items: [], pagos: [] });
     datos.movimientos.filter((m) => m.tipo === 'gasto' && m.medio === t.id)
       .forEach((m) => {
-        // Compra en cuotas cargada tarde: las cuotas de resúmenes que ya habían vencido el día que se anotó se dan por pagadas.
-        const cargada = m.creado ? iso(new Date(m.creado)) : null;
+        // Compra en cuotas cargada tarde: las cuotas de resúmenes que ya habían cerrado el día que se anotó se dan por pagadas.
+        // La primera cuota pendiente es la del resumen que estaba abierto ese día.
+        const cargada = iso(new Date(m.creado || m.editado || Date.now()));
         cuotasDe(m, t).forEach((c) => {
           const r = get(c.resumen); r[c.moneda] = redondo(r[c.moneda] + c.monto); r.items.push(c);
-          if (c.de > 1 && cargada && fechaVence(c.resumen, t) < cargada) {
+          if (c.de > 1 && fechaCierre(c.resumen, t) <= cargada) {
             c.previa = true;
             const pk = c.moneda === 'USD' ? 'pagUSD' : 'pagUYU'; r[pk] = redondo(r[pk] + c.monto);
           }
@@ -840,7 +841,7 @@
     const t = tarjeta(form.medio.value);
     $('#campo-cuotas').hidden = !(gasto && t && t.tipo === 'credito');
     $('#nota-medio').textContent = gasto && t && t.tipo === 'credito'
-      ? 'Va al resumen de ' + t.nombre + '. Se descuenta del saldo cuando lo pagás. Si es una compra en cuotas que ya venías pagando, las cuotas de resúmenes ya vencidos se toman como pagadas.' : '';
+      ? 'Va al resumen de ' + t.nombre + '. Se descuenta del saldo cuando lo pagás. Si es una compra en cuotas que ya venías pagando, las cuotas de los resúmenes que ya cerraron se toman como pagadas.' : '';
     ajustarDividir();
   }
   /* ---------- Dividir un gasto ---------- */
