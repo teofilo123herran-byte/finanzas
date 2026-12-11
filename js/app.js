@@ -171,8 +171,20 @@
 
   /**
    * Totales de un mes. El saldo es la plata que entró y salió: las compras con crédito no cuentan,
-   * sí los pagos de resumen hechos ese mes. Por categoría (presupuesto y resumen) cuenta lo que compraste.
+   * sí los pagos de resumen hechos ese mes. Por categoría (presupuesto y resumen) cuenta lo que compraste; de las compras en cuotas, la cuota de ese mes.
    */
+  const enCuotas = (m) => esCredito(m) && m.cuotas > 1;
+  /** Lo consumido en el mes k, para topes y gráficos: las compras del mes y, de las compras en cuotas,
+   *  solo la cuota que se cobra ese mes (en el resumen de ese mes), aunque la compra sea de antes. */
+  function consumosDe(lista, k) {
+    const out = [];
+    lista.forEach((m) => { if (m.tipo === 'gasto' && !(k && enCuotas(m))) out.push({ m, p: aPesos(m) }); });
+    if (k) datos.movimientos.filter(enCuotas).forEach((m) => {
+      cuotasDe(m, tarjeta(m.medio)).filter((c) => c.resumen === k)
+        .forEach((c) => out.push({ m, p: aPesos(Object.assign({}, m, { monto: c.monto })), cuota: c }));
+    });
+    return out;
+  }
   function totales(lista, k) {
     let ing = 0, gas = 0, sinConv = 0, credito = 0, pagado = 0, consumo = 0;
     const porCat = {};
@@ -180,8 +192,11 @@
       const p = aPesos(m);
       if (p === null) { sinConv++; continue; }
       if (m.tipo === 'ingreso') { ing += p; continue; }
-      porCat[m.categoria] = (porCat[m.categoria] || 0) + p; consumo += p;
       if (esCredito(m)) credito += p; else gas += p;
+    }
+    for (const x of consumosDe(lista, k)) {
+      if (x.p === null) continue;
+      porCat[x.m.categoria] = (porCat[x.m.categoria] || 0) + x.p; consumo += x.p;
     }
     let ahorro = 0;
     if (k) pagos().filter((x) => x.fecha.slice(0, 7) === k).forEach((x) => { pagado += pagoEnPesos(x); });
@@ -345,8 +360,8 @@
   /** Gastos agrupados por concepto dentro de una categoría (los sin concepto van juntos). */
   function porConcepto(lista, cat) {
     const g = {};
-    lista.filter((m) => m.tipo === 'gasto' && m.categoria === cat).forEach((m) => {
-      const p = aPesos(m); if (p === null) return;
+    lista.filter((x) => x.m.categoria === cat).forEach(({ m, p }) => {
+      if (p === null) return;
       const nom = (m.nota || '').trim(), k = nom.toLowerCase() || '~';
       (g[k] || (g[k] = { nom: nom || 'Sin concepto', v: 0, n: 0 })).v += p; g[k].n++;
     });
@@ -362,7 +377,7 @@
     const meses = lista.map((d) => {
       const movs = movsDelMes(d.getFullYear(), d.getMonth());
       const tt = totales(movs, clave(d.getFullYear(), d.getMonth()));
-      return { n: d.toLocaleDateString('es-UY', { month: 'short' }).replace('.', ''), nl: d.toLocaleDateString('es-UY', { month: 'long', year: 'numeric' }), ing: tt.ing, gas: tt.gas, t: tt, movs };
+      return { n: d.toLocaleDateString('es-UY', { month: 'short' }).replace('.', ''), nl: d.toLocaleDateString('es-UY', { month: 'long', year: 'numeric' }), ing: tt.ing, gas: tt.gas, t: tt, movs: consumosDe(movs, clave(d.getFullYear(), d.getMonth())) };
     });
 
     // 1) Gastos por categoría: barras horizontales, un solo tono, ordenadas. Tocando una se ve en qué conceptos se fue.
@@ -378,7 +393,7 @@
       const primero = meses.findIndex((m) => m.t.consumo > 0);
       nMeses = primero < 0 || ultimo < primero ? 0 : ultimo - primero + 1;
     } else {
-      movs = movsDelMes(); t = totales(movs, clave(anio, mes));
+      t = totales(movsDelMes(), clave(anio, mes)); movs = consumosDe(movsDelMes(), clave(anio, mes));
     }
     $('#t-graf-cat').textContent = esAnio ? 'Gastos de ' + anio + ' por categoría (en pesos)' : 'Gastos del mes por categoría (en pesos)';
     $('#nota-graf-cat').textContent = esAnio && nMeses ? 'Total del año y promedio por mes (' + nMeses + (nMeses === 1 ? ' mes' : ' meses') + '). Tocá una categoría para ver en qué se fue.' : 'Tocá una categoría para ver en qué se fue.';

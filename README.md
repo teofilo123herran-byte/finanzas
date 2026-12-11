@@ -15,7 +15,7 @@ App web de finanzas personales que se instala en el celular y la compu, en pesos
   - **Débito**: se descuenta del saldo al momento.
   - **Crédito**: la compra va al resumen según el día de cierre, y se descuenta del saldo cuando tocás **"Pagué el resumen"** (se puede pagar una parte). Compras en **cuotas** (hasta 36), cada una en su resumen.
   - Resumen en pesos y en dólares por separado, **límite disponible**, y aviso en Inicio 5 días antes del vencimiento y si venció.
-  - El presupuesto y el gráfico por categoría cuentan lo que compraste el día de la compra; el saldo cuenta la plata que salió.
+  - El presupuesto y el gráfico por categoría cuentan lo que compraste el día de la compra, y de las compras en cuotas, la cuota que se cobra cada mes; el saldo cuenta la plata que salió.
 - **Plan** (pestaña): ingresos fijos, deudas, metas de ahorro, gastos fijos y presupuesto.
   - **Ingresos fijos** (sueldo, beca): día de cobro, aviso "¿Ya cobraste?" y opción de anotarse solos.
   - **Dividir un gasto**: al anotar un gasto nuevo, marcar "Dividir con otras personas" y escribir los nombres. Cada parte queda en "Me deben".
