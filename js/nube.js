@@ -76,6 +76,7 @@ const perfilDe = (d) => ({
   ajustes: d.ajustes || { monedaVista: 'UYU' },
   tarjetas: d.tarjetas || [],
   catPropias: d.catPropias || [],
+  catOcultas: d.catOcultas || [],
   iconos: d.iconos || {},
   pagos: d.pagos || [],
   metas: d.metas || [],
@@ -144,12 +145,13 @@ async function unir(uid) {
       const deudas = unirPorId(p.deudas, local.deudas);
       const catPropias = (p.catPropias || []).concat((local.catPropias || []).filter((c) => !(p.catPropias || []).some((x) => x.nombre === c.nombre && x.tipo === c.tipo)));
       const iconos = Object.assign({}, local.iconos || {}, p.iconos || {});
-      ops.push((b) => b.set(refs.perfil, Object.assign({}, p, { presupuestos, tarjetas, pagos, metas, fijos, deudas, catPropias, iconos, actualizado: Date.now() })));
+      const catOcultas = [...new Set((p.catOcultas || []).concat(local.catOcultas || []))];
+      ops.push((b) => b.set(refs.perfil, Object.assign({}, p, { presupuestos, tarjetas, pagos, metas, fijos, deudas, catPropias, catOcultas, iconos, actualizado: Date.now() })));
     }
   }
   await enTandas(ops);
   const subidos = propios ? local.movimientos.filter((m) => !enNube.has(m.id)).length : 0;
-  F.desdeNube({ cuenta: uid, ...(propios ? {} : { movimientos: [], presupuestos: {}, tarjetas: [], pagos: [], metas: [], fijos: [], deudas: [], catPropias: [], iconos: {} }) });
+  F.desdeNube({ cuenta: uid, ...(propios ? {} : { movimientos: [], presupuestos: {}, tarjetas: [], pagos: [], metas: [], fijos: [], deudas: [], catPropias: [], catOcultas: [], iconos: {} }) });
   if (subidos) F.aviso('Se subieron ' + subidos + ' movimiento(s) de este dispositivo a tu cuenta.');
 }
 
@@ -165,7 +167,7 @@ function escuchar() {
     const p = s.data();
     F.desdeNube({ presupuestos: p.presupuestos || {}, cotizacion: p.cotizacion || null, ajustes: p.ajustes || { monedaVista: 'UYU' },
       tarjetas: p.tarjetas || [], pagos: p.pagos || [], metas: p.metas || [], fijos: p.fijos || [], deudas: p.deudas || [],
-      catPropias: p.catPropias || [], iconos: p.iconos || {} });
+      catPropias: p.catPropias || [], catOcultas: p.catOcultas || [], iconos: p.iconos || {} });
   }, errorNube));
 }
 function dejarDeEscuchar() { desuscribir.forEach((f) => f()); desuscribir = []; }

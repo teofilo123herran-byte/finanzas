@@ -5,7 +5,7 @@ App web de finanzas personales que se instala en el celular y la compu, en pesos
 ## Qué hace (etapa 1)
 
 - Anotar **gastos e ingresos** con concepto, categoría, fecha y moneda ($ o US$).
-- **Categorías propias**: agregá las tuyas y ponele a cualquiera el logo que quieras (un emoji o una imagen). Desde el formulario ("+ Nueva categoría…") o en Ajustes → Categorías y logos.
+- **Categorías propias**: agregá las tuyas y ponele a cualquiera el logo que quieras (un emoji o una imagen). Desde el formulario ("+ Nueva categoría…") o en Ajustes → Editar categorías, donde también se les cambia el nombre (y a todo lo anotado con ellas) o se borran.
 - **Saldo del mes** con todo pasado a pesos (o a dólares, desde Ajustes).
 - **Presupuesto mensual**: un tope por categoría, con aviso al 80 % y al pasarte.
 - **Resumen** del mes o del año: gastos por categoría (con promedio por mes y el detalle por concepto) e ingresos contra gastos, con vista de tabla.

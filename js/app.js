@@ -22,10 +22,27 @@
     get gasto() { return listaCats('gasto'); },
     get ingreso() { return listaCats('ingreso'); }
   };
+  const catOcultas = () => datos.catOcultas || (datos.catOcultas = []);
+  /** Las de base (salvo las borradas o renombradas, que van en su lugar), después las propias y al final "Otros". */
   function listaCats(tipo) {
-    const base = CATEGORIAS_BASE[tipo], otros = base[base.length - 1];
-    const propias = catPropias().filter((c) => c.tipo === tipo).map((c) => [c.nombre, c.icono]);
-    return base.slice(0, -1).concat(propias, [otros]).map(([n, i]) => [n, iconosPropios()[n] || i]);
+    const base = CATEGORIAS_BASE[tipo], otros = base[base.length - 1], propias = catPropias().filter((c) => c.tipo === tipo), out = [];
+    base.slice(0, -1).forEach(([n, i]) => {
+      if (!catOcultas().includes(n)) out.push([n, i]);
+      else { const r = propias.find((c) => c.reemplaza === n); if (r) out.push([r.nombre, r.icono]); }
+    });
+    propias.filter((c) => !c.reemplaza || !base.some(([n]) => n === c.reemplaza)).forEach((c) => out.push([c.nombre, c.icono]));
+    out.push(otros);
+    return out.map(([n, i]) => [n, iconosPropios()[n] || i]);
+  }
+  const esOtros = (cat) => cat === 'Otros gastos' || cat === 'Otros ingresos';
+  /** Cambia el nombre de una categoría y de todo lo que la usa (movimientos, gastos fijos, topes, logo). */
+  function renombrarCat(viejo, nuevo, tipo) {
+    const propia = catPropias().find((c) => c.nombre === viejo && c.tipo === tipo);
+    if (propia) propia.nombre = nuevo;
+    else { catOcultas().push(viejo); catPropias().push({ tipo, nombre: nuevo, icono: iconoDe(viejo), reemplaza: viejo }); delete iconosPropios()[viejo]; }
+    datos.movimientos.filter((m) => m.categoria === viejo && m.tipo === tipo).forEach((m) => { m.categoria = nuevo; m.editado = Date.now(); nube('mov', m); });
+    fijos().filter((f) => f.categoria === viejo && (f.tipo || 'gasto') === tipo).forEach((f) => { f.categoria = nuevo; });
+    if (datos.presupuestos && datos.presupuestos[viejo] !== undefined) { datos.presupuestos[nuevo] = datos.presupuestos[viejo]; delete datos.presupuestos[viejo]; }
   }
   const ICONO_BASE = Object.fromEntries([...CATEGORIAS_BASE.gasto, ...CATEGORIAS_BASE.ingreso]);
   const iconoDe = (cat) => iconosPropios()[cat] || (catPropias().find((c) => c.nombre === cat) || {}).icono || ICONO_BASE[cat] || '•';
@@ -1112,12 +1129,12 @@
   function abrirCategoria(cat, tipo, alCerrar) {
     editCat = cat; tipoCat = tipo || 'gasto'; alCerrarCat = alCerrar || null;
     const propia = cat && catPropias().find((c) => c.nombre === cat);
-    $('#dlg-cat-tit').textContent = cat ? 'Logo de ' + cat : 'Nueva categoría de ' + (tipoCat === 'ingreso' ? 'ingreso' : 'gasto');
-    formCat.nombre.value = cat || ''; formCat.nombre.disabled = !!cat; $('#cat-nombre').hidden = !!cat;
+    $('#dlg-cat-tit').textContent = cat ? 'Editar categoría' : 'Nueva categoría de ' + (tipoCat === 'ingreso' ? 'ingreso' : 'gasto');
+    formCat.nombre.value = cat || ''; formCat.nombre.disabled = !!(cat && esOtros(cat));
     formCat.emoji.value = '';
     iconoCat = cat ? iconoDe(cat) : '🏷️';
     $('#cat-emojis').innerHTML = EMOJIS.map((e) => '<button type="button" class="emoji" data-emoji="' + e + '" aria-label="' + e + '">' + e + '</button>').join('');
-    $('#cat-borrar').hidden = !propia;
+    $('#cat-borrar').hidden = !cat || esOtros(cat);
     $('#cat-original').hidden = !(cat && !propia && iconosPropios()[cat]);
     previewCat(); dlgCat.showModal();
   }
@@ -1141,24 +1158,28 @@
   dlgCat.addEventListener('cancel', () => { const cb = alCerrarCat; alCerrarCat = null; if (cb) cb(null); });
   formCat.addEventListener('submit', (e) => {
     e.preventDefault();
+    const nombre = (editCat && esOtros(editCat)) ? editCat : formCat.nombre.value.trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (!nombre) { formCat.nombre.focus(); return; }
+    if (nombre !== editCat && CATEGORIAS[tipoCat].some(([c]) => c !== editCat && c.toLowerCase() === nombre.toLowerCase())) { aviso('Ya existe una categoría con ese nombre'); formCat.nombre.focus(); return; }
+    let msg = 'Categoría agregada';
     if (editCat) {
-      const propia = catPropias().find((c) => c.nombre === editCat);
-      if (propia) propia.icono = iconoCat; else iconosPropios()[editCat] = iconoCat;
-    } else {
-      const nombre = formCat.nombre.value.trim().replace(/\s+/g, ' ');
-      if (!nombre) { formCat.nombre.focus(); return; }
-      if (CATEGORIAS[tipoCat].some(([c]) => c.toLowerCase() === nombre.toLowerCase())) { aviso('Ya existe una categoría con ese nombre'); formCat.nombre.focus(); return; }
-      catPropias().push({ tipo: tipoCat, nombre: nombre.slice(0, 40), icono: iconoCat });
-    }
-    guardar(); nube('perfil'); aviso(editCat ? 'Logo actualizado' : 'Categoría agregada');
-    const n = editCat || formCat.nombre.value.trim().replace(/\s+/g, ' ').slice(0, 40);
-    cerrarCat(n); render(); renderCategorias();
+      msg = 'Categoría actualizada';
+      if (nombre !== editCat) renombrarCat(editCat, nombre, tipoCat);
+      const propia = catPropias().find((c) => c.nombre === nombre && c.tipo === tipoCat);
+      if (propia) propia.icono = iconoCat;
+      else if (iconoCat === ICONO_BASE[nombre]) delete iconosPropios()[nombre];
+      else iconosPropios()[nombre] = iconoCat;
+    } else catPropias().push({ tipo: tipoCat, nombre, icono: iconoCat });
+    guardar(); nube('perfil'); aviso(msg);
+    cerrarCat(nombre); render(); renderCategorias();
   });
   $('#cat-original').addEventListener('click', () => { delete iconosPropios()[editCat]; guardar(); nube('perfil'); aviso('Logo original'); cerrarCat(editCat); render(); renderCategorias(); });
   $('#cat-borrar').addEventListener('click', () => {
     const usos = datos.movimientos.filter((m) => m.categoria === editCat).length;
     if (!confirm('¿Borrar la categoría ' + editCat + '?' + (usos ? ' Los ' + usos + ' movimiento(s) que la usan la conservan.' : ''))) return;
-    datos.catPropias = catPropias().filter((c) => c.nombre !== editCat);
+    const propia = catPropias().find((c) => c.nombre === editCat && c.tipo === tipoCat);
+    if (propia) datos.catPropias = catPropias().filter((c) => c !== propia);
+    else { catOcultas().push(editCat); delete iconosPropios()[editCat]; }
     if (datos.presupuestos) delete datos.presupuestos[editCat];
     guardar(); nube('perfil'); aviso('Categoría borrada'); cerrarCat(null); render(); renderCategorias();
   });
@@ -1167,11 +1188,20 @@
     const bloque = (tipo) => '<p class="etq">' + (tipo === 'gasto' ? 'Gastos' : 'Ingresos') + '</p><div class="cats">' +
       CATEGORIAS[tipo].map(([c]) => '<button type="button" class="cat-chip" data-cat="' + esc(c) + '" data-tipo="' + tipo + '"><span class="ico-chico">' + icoHTML(c) + '</span>' + esc(c) + '</button>').join('') +
       '<button type="button" class="cat-chip nueva" data-nueva-cat="' + tipo + '">+ Nueva</button></div>';
-    $('#aj-cats').innerHTML = bloque('gasto') + bloque('ingreso');
+    $('#aj-cats').innerHTML = bloque('gasto') + bloque('ingreso') +
+      (catOcultas().length ? '<button type="button" class="link" id="cats-restaurar">Recuperar las categorías que venían con la app</button>' : '');
   }
   $('#aj-cats').addEventListener('click', (e) => {
     const b = e.target.closest('[data-cat]'); if (b) abrirCategoria(b.dataset.cat, b.dataset.tipo);
     const n = e.target.closest('[data-nueva-cat]'); if (n) abrirCategoria(null, n.dataset.nuevaCat);
+    if (e.target.closest('#cats-restaurar')) {
+      // Vuelven las de base borradas; las renombradas siguen con su nombre nuevo.
+      const renom = catPropias().filter((c) => c.reemplaza).map((c) => c.reemplaza);
+      const vuelven = catOcultas().filter((x) => !renom.includes(x));
+      catPropias().filter((c) => c.reemplaza).forEach((c) => { delete c.reemplaza; });
+      datos.catOcultas = [];
+      guardar(); nube('perfil'); aviso(vuelven.length || renom.length ? 'Categorías recuperadas' : 'No había nada para recuperar'); render(); renderCategorias();
+    }
   });
 
   /* ---------- Arranque ---------- */
